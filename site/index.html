@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Better-Three-js — WebGPU 3D games for the web</title>
+  <meta name="description" content="A small, fast, WebGPU-first 3D game library for the web, built from scratch." />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <p class="brand">Better-Three-js</p>
+    <p class="tag">A small, fast, WebGPU-first 3D game library for the web. Built from scratch.</p>
+    <p class="links">
+      <a href="https://github.com/FlamingPhoenixOfficial/Better-Three-js">GitHub repository</a>
+    </p>
+  </div>
+</header>
+
+<main>
+  <section class="stage wrap">
+    <div class="tabs" role="tablist" aria-label="Demos">
+      <button class="tab" data-demo="cube">Spinning cube</button>
+      <button class="tab" data-demo="textured">Textured</button>
+      <button class="tab" data-demo="model">glTF model</button>
+      <button class="tab" data-demo="bench">50,000 cubes</button>
+      <button class="tab" data-demo="game">Top-down game</button>
+    </div>
+    <div class="viewport" id="stage">
+      <canvas id="view"></canvas>
+      <div id="hud"></div>
+    </div>
+    <p class="hint" id="hint">Loading...</p>
+  </section>
+
+  <section class="docs wrap">
+    <h2>Use it from GitHub</h2>
+    <p>No server to host. The repo is the package.</p>
+
+    <h3>1. With npm, straight from a version tag</h3>
+    <pre><code>npm install github:FlamingPhoenixOfficial/Better-Three-js#v0.1.0</code></pre>
+    <p>A <code>prepare</code> script builds the package during install. Works with Vite, Webpack and other tools.</p>
+
+    <h3>2. In a plain web page, with no build tool</h3>
+    <pre><code>import { createGame, Cube, Plane } from "https://esm.sh/gh/FlamingPhoenixOfficial/Better-Three-js@v0.1.0"</code></pre>
+    <p>The CDN reads the GitHub tag and serves the file. A second CDN, jsDelivr, serves the built files from the release tag:</p>
+    <pre><code>https://cdn.jsdelivr.net/gh/FlamingPhoenixOfficial/Better-Three-js@v0.1.0/dist/index.js</code></pre>
+
+    <h3>3. Download the files</h3>
+    <p>Every release has the built JavaScript files attached as GitHub Release assets. Download them and put them in your project.</p>
+
+    <h2>Quick start</h2>
+    <pre><code>import { createGame, Cube, Plane } from 'better-three-js';
+
+const game = await createGame();            // makes a full-window canvas
+
+game.background(0x0e1420);
+game.world.spawn(Plane, { at: [0, 0, 0], scale: [20, 1, 20], color: 0x2b3446 });
+const cube = game.world.spawn(Cube, { at: [0, 1, 0], color: 0xff8a3d });
+
+game.cameras.thirdPerson(cube, { distance: 6 });
+game.onUpdate((dt) =&gt; game.world.turn(cube, dt));
+game.start();</code></pre>
+    <p>Try it on this page: the playground above runs the same library from source with the WebGPU renderer, GPU culling, shadows, and the optional modules.</p>
+
+    <h2>What is inside</h2>
+    <ul>
+      <li><strong>WebGPU only.</strong> No WebGL layer. Shaders in WGSL.</li>
+      <li><strong>Data-oriented core.</strong> Entities live in flat typed arrays.</li>
+      <li><strong>GPU-driven drawing.</strong> A compute shader culls instances, then the card draws with indirect calls.</li>
+      <li><strong>Built-in cameras.</strong> Third-person follow and top-down orbit.</li>
+      <li><strong>Input.</strong> Keys, mouse, touch stick, gamepad.</li>
+      <li><strong>glTF loader.</strong> Load .gltf and .glb models.</li>
+      <li><strong>Directional shadows.</strong> One shadow map with a 3x3 soft edge.</li>
+      <li><strong>Small core, optional parts.</strong> Physics, audio, save and asset helpers are separate entry points.</li>
+    </ul>
+
+    <h2>API at a glance</h2>
+    <table>
+      <tr><th>Call</th><th>What it does</th></tr>
+      <tr><td><code>createGame(options?)</code></td><td>Starts WebGPU. Returns the game object.</td></tr>
+      <tr><td><code>game.world.spawn(mesh, options)</code></td><td>Adds an object. Pass a mesh or a loaded model. Returns an entity id.</td></tr>
+      <tr><td><code>game.world.set(id, options)</code></td><td>Changes position, rotation, scale, color, visible or parent.</td></tr>
+      <tr><td><code>game.world.move(id, dx, dy, dz)</code></td><td>Moves an object by a step.</td></tr>
+      <tr><td><code>game.world.turn(id, yaw)</code></td><td>Turns an object around its Y axis, in radians.</td></tr>
+      <tr><td><code>game.world.destroy(id)</code></td><td>Removes an object.</td></tr>
+      <tr><td><code>game.cameras.topDown(target, options)</code></td><td>Angled top-down camera that can follow an entity.</td></tr>
+      <tr><td><code>game.cameras.thirdPerson(target, options)</code></td><td>Follow camera. Change <code>rig.yaw</code> and <code>rig.pitch</code> to orbit.</td></tr>
+      <tr><td><code>game.light(options)</code></td><td>Direction, color, intensity, ambient light and shadows.</td></tr>
+      <tr><td><code>game.input</code></td><td><code>move</code>, <code>look</code>, <code>down(code)</code>, <code>pressed(code)</code>, <code>gamepad</code>.</td></tr>
+      <tr><td><code>game.onUpdate(fn)</code></td><td>Runs game logic at the fixed step (default 1/60 s).</td></tr>
+      <tr><td><code>game.start()</code> / <code>stop()</code> / <code>dispose()</code></td><td>Control the game loop.</td></tr>
+      <tr><td><code>game.loadTexture(url)</code>, <code>game.createTexture(canvas)</code></td><td>Load or make a texture.</td></tr>
+      <tr><td><code>game.loadModel(url)</code></td><td>Loads a .gltf or .glb model. Spawn it with <code>world.spawn(model)</code>.</td></tr>
+      <tr><td><code>game.stats.show()</code></td><td>Shows FPS, frame time, object count and draw calls.</td></tr>
+    </table>
+
+    <h2>Optional modules</h2>
+    <pre><code>import { moveCircle, circlesOverlap } from 'better-three-js/physics';
+import { createAudio } from 'better-three-js/audio';
+import { save, load } from 'better-three-js/save';
+import { loadText, loadJSON, loadImageBitmap } from 'better-three-js/assets';
+import { parseGLTF, loadGLTF } from 'better-three-js/gltf';</code></pre>
+
+    <h2>Limits in 0.1</h2>
+    <ul>
+      <li>Needs a browser with WebGPU. There is no WebGL fallback.</li>
+      <li>glTF files are merged into one mesh with the first material's color and texture. Metallic-roughness maps, skinning and animation are not read yet.</li>
+      <li>Not in 0.1: 2D engine, visual editor, full physics, networking.</li>
+    </ul>
+  </section>
+</main>
+
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

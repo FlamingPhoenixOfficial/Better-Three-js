@@ -1,0 +1,496 @@
+// WebGPU renderer: instanced mesh batches, GPU culling (compute shader),
+// indirect draws and one directional shadow map. Everything is written from scratch.
+
+import { geometryOf, type MeshDef } from '../meshes';
+import {
+  frustumPlanes, mat4LookAt, mat4Multiply, mat4Ortho, mat4Perspective, type Vec3,
+} from '../core/math';
+import { toRgba } from '../core/color';
+import { CULL_WGSL, MAIN_WGSL } from './shaders';
+import type { Texture } from '../types';
+import type { GPU } from '../gpu/device';
+
+export const INSTANCE_FLOATS = 16;
+const INSTANCE_BYTES = 64;
+const CAMERA_BYTES = 512;
+const SHADOW_SIZE = 2048;
+const VERTEX_BYTES = 32;
+
+export interface LightOptions {
+  /** Direction towards the light. */
+  direction?: [number, number, number];
+  color?: number | [number, number, number];
+  intensity?: number;
+  ambient?: number | [number, number, number];
+  shadows?: boolean;
+  /** Half-size of the shadow area around the camera target. */
+  shadowExtent?: number;
+}
+
+export interface Batch {
+  readonly idx: number;
+  readonly key: string;
+  readonly mesh: MeshDef;
+  readonly texture: Texture;
+  readonly radius: number;
+  readonly entities: number[];
+  readonly vertexBuffer: GPUBuffer;
+  readonly indexBuffer: GPUBuffer;
+  readonly indexCount: number;
+  capacity: number;
+  data: Float32Array;
+  instanceBuffer: GPUBuffer | null;
+  visibleBuffer: GPUBuffer | null;
+  argsBuffer: GPUBuffer | null;
+  paramsBuffer: GPUBuffer | null;
+  cullBind: GPUBindGroup | null;
+  renderBind: GPUBindGroup | null;
+  shadowBind: GPUBindGroup | null;
+  activeCount: number;
+}
+
+const VERTEX_LAYOUT: GPUVertexBufferLayout = {
+  arrayStride: VERTEX_BYTES,
+  attributes: [
+    { shaderLocation: 0, offset: 0, format: 'float32x3' },
+    { shaderLocation: 1, offset: 12, format: 'float32x3' },
+    { shaderLocation: 2, offset: 24, format: 'float32x2' },
+  ],
+};
+
+export class Renderer {
+  readonly device: GPUDevice;
+  readonly batches: Batch[] = [];
+  readonly white: Texture;
+  drawCalls = 0;
+
+  lightDir: Vec3 = [0.45, 1, 0.35];
+  lightColor: [number, number, number] = [1, 1, 1];
+  lightIntensity = 1;
+  ambient: [number, number, number] = [0.24, 0.28, 0.36];
+  shadows = true;
+  shadowExtent = 24;
+
+  private readonly gpu: GPU;
+  private readonly queue: GPUQueue;
+  private readonly cullPipeline: GPUComputePipeline;
+  private readonly mainPipeline: GPURenderPipeline;
+  private readonly shadowPipeline: GPURenderPipeline;
+  private readonly cameraBuffer: GPUBuffer;
+  private readonly cameraData = new Float32Array(CAMERA_BYTES / 4);
+  private readonly cameraCullBind: GPUBindGroup;
+  private readonly cameraRenderBind: GPUBindGroup;
+  private readonly cameraShadowBind: GPUBindGroup;
+  private readonly cullLayout1: GPUBindGroupLayout;
+  private readonly renderLayout1: GPUBindGroupLayout;
+  private readonly shadowLayout1: GPUBindGroupLayout;
+  private readonly sampler: GPUSampler;
+  private readonly shadowSampler: GPUSampler;
+  private readonly shadowTexture: GPUTexture;
+  private readonly shadowView: GPUTextureView;
+  private depthTexture: GPUTexture | null = null;
+  private depthView: GPUTextureView | null = null;
+  private width = 0;
+  private height = 0;
+  private batchMap = new Map<string, Batch>();
+  private meshIds = new WeakMap<MeshDef, number>();
+  private nextMeshId = 1;
+  private nextTextureId = 1;
+  private readonly argsReset = new Uint32Array(5);
+  private readonly paramsScratch = new ArrayBuffer(16);
+  private readonly paramsU32 = new Uint32Array(this.paramsScratch);
+  private readonly paramsF32 = new Float32Array(this.paramsScratch);
+
+  constructor(gpu: GPU) {
+    this.gpu = gpu;
+    this.device = gpu.device;
+    this.queue = gpu.device.queue;
+    const device = gpu.device;
+
+    // 1x1 white texture for untextured meshes.
+    const whiteTexture = device.createTexture({
+      size: [1, 1, 1],
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    this.queue.writeTexture(
+      { texture: whiteTexture },
+      new Uint8Array([255, 255, 255, 255]),
+      { bytesPerRow: 4, rowsPerImage: 1 },
+      { width: 1, height: 1 },
+    );
+    this.white = { id: 0, gpu: whiteTexture };
+    this.sampler = device.createSampler({
+      magFilter: 'linear',
+      minFilter: 'linear',
+      addressModeU: 'repeat',
+      addressModeV: 'repeat',
+    });
+
+    // Shadow map.
+    this.shadowTexture = device.createTexture({
+      size: [SHADOW_SIZE, SHADOW_SIZE, 1],
+      format: 'depth32float',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    this.shadowView = this.shadowTexture.createView();
+    this.shadowSampler = device.createSampler({ compare: 'less', magFilter: 'nearest', minFilter: 'nearest' });
+
+    // Camera + light uniforms.
+    this.cameraBuffer = device.createBuffer({
+      size: CAMERA_BYTES,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+
+    // Pipelines.
+    const cullModule = device.createShaderModule({ code: CULL_WGSL, label: 'cull' });
+    this.cullPipeline = device.createComputePipeline({
+      layout: 'auto',
+      label: 'cull',
+      compute: { module: cullModule, entryPoint: 'main' },
+    });
+
+    const mainModule = device.createShaderModule({ code: MAIN_WGSL, label: 'main' });
+    this.mainPipeline = device.createRenderPipeline({
+      layout: 'auto',
+      label: 'main',
+      vertex: { module: mainModule, entryPoint: 'vs', buffers: [VERTEX_LAYOUT] },
+      fragment: { module: mainModule, entryPoint: 'fs', targets: [{ format: gpu.format }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+    });
+    this.shadowPipeline = device.createRenderPipeline({
+      layout: 'auto',
+      label: 'shadow',
+      vertex: { module: mainModule, entryPoint: 'vsShadow', buffers: [VERTEX_LAYOUT] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: {
+        format: 'depth32float',
+        depthWriteEnabled: true,
+        depthCompare: 'less',
+        depthBias: 2,
+        depthBiasSlopeScale: 2.0,
+      },
+    });
+
+    this.cullLayout1 = this.cullPipeline.getBindGroupLayout(1);
+    this.renderLayout1 = this.mainPipeline.getBindGroupLayout(1);
+    this.shadowLayout1 = this.shadowPipeline.getBindGroupLayout(1);
+
+    this.cameraCullBind = device.createBindGroup({
+      layout: this.cullPipeline.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: this.cameraBuffer } }],
+    });
+    this.cameraRenderBind = device.createBindGroup({
+      layout: this.mainPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.cameraBuffer } },
+        { binding: 1, resource: this.shadowView },
+        { binding: 2, resource: this.shadowSampler },
+      ],
+    });
+    this.cameraShadowBind = device.createBindGroup({
+      layout: this.shadowPipeline.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: this.cameraBuffer } }],
+    });
+  }
+
+  setLight(opts: LightOptions): void {
+    if (opts.direction) this.lightDir = [opts.direction[0], opts.direction[1], opts.direction[2]];
+    if (opts.color !== undefined) {
+      const c = toRgba(opts.color);
+      this.lightColor = [c[0], c[1], c[2]];
+    }
+    if (opts.intensity !== undefined) this.lightIntensity = opts.intensity;
+    if (opts.ambient !== undefined) {
+      const c = toRgba(opts.ambient);
+      this.ambient = [c[0], c[1], c[2]];
+    }
+    if (opts.shadows !== undefined) this.shadows = opts.shadows;
+    if (opts.shadowExtent !== undefined) this.shadowExtent = Math.max(1, opts.shadowExtent);
+  }
+
+  resize(width: number, height: number): void {
+    if (width === this.width && height === this.height && this.depthView) return;
+    this.width = width;
+    this.height = height;
+    this.depthTexture?.destroy();
+    this.depthTexture = this.device.createTexture({
+      size: [Math.max(1, width), Math.max(1, height), 1],
+      format: 'depth24plus',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    this.depthView = this.depthTexture.createView();
+  }
+
+  createTexture(source: ImageBitmap | HTMLCanvasElement | OffscreenCanvas): Texture {
+    const width = source.width;
+    const height = source.height;
+    const gpu = this.device.createTexture({
+      size: [width, height, 1],
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    this.queue.copyExternalImageToTexture(
+      { source: source as GPUCopyExternalImageSource },
+      { texture: gpu },
+      [width, height],
+    );
+    return { id: this.nextTextureId++, gpu };
+  }
+
+  async loadTexture(url: string): Promise<Texture> {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Could not load texture "${url}" (${res.status}).`);
+    const bitmap = await createImageBitmap(await res.blob(), { imageOrientation: 'flipY' });
+    const texture = this.createTexture(bitmap);
+    bitmap.close();
+    return texture;
+  }
+
+  /** Find or make the draw batch for a mesh + texture pair. */
+  batchFor(mesh: MeshDef, texture?: Texture): Batch {
+    const tex = texture ?? this.white;
+    let meshId = this.meshIds.get(mesh);
+    if (meshId === undefined) {
+      meshId = this.nextMeshId++;
+      this.meshIds.set(mesh, meshId);
+    }
+    const key = `${meshId}:${tex.id}`;
+    const existing = this.batchMap.get(key);
+    if (existing) return existing;
+
+    const geo = geometryOf(mesh);
+    const vertexBuffer = this.device.createBuffer({
+      size: geo.vertices.byteLength,
+      usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+    });
+    this.queue.writeBuffer(vertexBuffer, 0, geo.vertices);
+    const indexBuffer = this.device.createBuffer({
+      size: geo.indices.byteLength,
+      usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
+    });
+    this.queue.writeBuffer(indexBuffer, 0, geo.indices);
+
+    const batch: Batch = {
+      idx: this.batches.length,
+      key,
+      mesh,
+      texture: tex,
+      radius: geo.radius,
+      entities: [],
+      vertexBuffer,
+      indexBuffer,
+      indexCount: geo.indices.length,
+      capacity: 0,
+      data: new Float32Array(0),
+      instanceBuffer: null,
+      visibleBuffer: null,
+      argsBuffer: null,
+      paramsBuffer: null,
+      cullBind: null,
+      renderBind: null,
+      shadowBind: null,
+      activeCount: 0,
+    };
+    this.batchMap.set(key, batch);
+    this.batches.push(batch);
+    return batch;
+  }
+
+  /** Make sure a batch can hold `count` instances. Grows GPU buffers when needed. */
+  reserveBatch(batch: Batch, count: number): void {
+    if (count <= batch.capacity) return;
+    let cap = batch.capacity || 32;
+    while (cap < count) cap *= 2;
+    batch.capacity = cap;
+    batch.data = new Float32Array(cap * INSTANCE_FLOATS);
+
+    batch.instanceBuffer?.destroy();
+    batch.visibleBuffer?.destroy();
+    batch.argsBuffer?.destroy();
+    batch.paramsBuffer?.destroy();
+
+    const device = this.device;
+    batch.instanceBuffer = device.createBuffer({
+      size: cap * INSTANCE_BYTES,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    batch.visibleBuffer = device.createBuffer({
+      size: cap * 4,
+      usage: GPUBufferUsage.STORAGE,
+    });
+    batch.argsBuffer = device.createBuffer({
+      size: 20,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST,
+    });
+    batch.paramsBuffer = device.createBuffer({
+      size: 16,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    this.argsReset.fill(0);
+    this.argsReset[0] = batch.indexCount;
+    this.queue.writeBuffer(batch.argsBuffer, 0, this.argsReset);
+
+    batch.cullBind = device.createBindGroup({
+      layout: this.cullLayout1,
+      entries: [
+        { binding: 0, resource: { buffer: batch.paramsBuffer } },
+        { binding: 1, resource: { buffer: batch.instanceBuffer } },
+        { binding: 2, resource: { buffer: batch.visibleBuffer } },
+        { binding: 3, resource: { buffer: batch.argsBuffer } },
+      ],
+    });
+    batch.renderBind = device.createBindGroup({
+      layout: this.renderLayout1,
+      entries: [
+        { binding: 0, resource: { buffer: batch.visibleBuffer } },
+        { binding: 1, resource: { buffer: batch.instanceBuffer } },
+        { binding: 2, resource: batch.texture.gpu.createView() },
+        { binding: 3, resource: this.sampler },
+      ],
+    });
+    batch.shadowBind = device.createBindGroup({
+      layout: this.shadowLayout1,
+      entries: [
+        { binding: 0, resource: { buffer: batch.visibleBuffer } },
+        { binding: 1, resource: { buffer: batch.instanceBuffer } },
+      ],
+    });
+  }
+
+  /** Send one batch's instance data and culling parameters to the GPU. */
+  uploadBatch(batch: Batch, count: number): void {
+    batch.activeCount = count;
+    if (count <= 0 || !batch.instanceBuffer || !batch.paramsBuffer) return;
+    this.queue.writeBuffer(batch.instanceBuffer, 0, batch.data.subarray(0, count * INSTANCE_FLOATS));
+    this.paramsU32[0] = count;
+    this.paramsF32[1] = batch.radius;
+    this.paramsU32[2] = 0;
+    this.paramsU32[3] = 0;
+    this.queue.writeBuffer(batch.paramsBuffer, 0, this.paramsU32);
+  }
+
+  /** Write camera, frustum and light data for this frame. */
+  writeCamera(eye: Vec3, target: Vec3, fovY: number, near: number, far: number): void {
+    const aspect = Math.max(1, this.width) / Math.max(1, this.height);
+    const view = mat4LookAt(eye, target);
+    const proj = mat4Perspective(fovY, aspect, near, far);
+    const vp = mat4Multiply(proj, view);
+    const d = this.cameraData;
+    d.set(vp, 0);
+
+    let lx = this.lightDir[0], ly = this.lightDir[1], lz = this.lightDir[2];
+    const len = Math.hypot(lx, ly, lz) || 1;
+    lx /= len; ly /= len; lz /= len;
+    const ext = this.shadowExtent;
+    const dist = ext * 2;
+    const lightPos: Vec3 = [target[0] + lx * dist, target[1] + ly * dist, target[2] + lz * dist];
+    const up: Vec3 = Math.abs(ly) > 0.98 ? [0, 0, 1] : [0, 1, 0];
+    const lview = mat4LookAt(lightPos, target, up);
+    const lproj = mat4Ortho(-ext, ext, -ext, ext, 0.1, dist * 2);
+    d.set(mat4Multiply(lproj, lview), 16);
+    frustumPlanes(vp, d.subarray(32, 56));
+    d[56] = eye[0]; d[57] = eye[1]; d[58] = eye[2]; d[59] = 1;
+    d[60] = lx; d[61] = ly; d[62] = lz; d[63] = 0;
+    d[64] = this.lightColor[0]; d[65] = this.lightColor[1]; d[66] = this.lightColor[2]; d[67] = this.lightIntensity;
+    d[68] = this.ambient[0]; d[69] = this.ambient[1]; d[70] = this.ambient[2]; d[71] = 0;
+    // misc.x: 1 when shadows are on. The shader skips the shadow map when it is 0.
+    d[72] = this.shadows ? 1 : 0; d[73] = 0; d[74] = 0; d[75] = 0;
+    this.queue.writeBuffer(this.cameraBuffer, 0, d);
+  }
+
+  /** Run culling, the shadow pass and the main pass, then submit. Returns the draw call count. */
+  render(clear: [number, number, number, number]): number {
+    if (!this.depthView) return 0;
+    const active: Batch[] = [];
+    for (const b of this.batches) {
+      if (b.activeCount > 0 && b.cullBind && b.renderBind && b.shadowBind) active.push(b);
+    }
+    const enc = this.device.createCommandEncoder();
+    if (active.length > 0) {
+      for (const b of active) {
+        this.argsReset[0] = b.indexCount;
+        this.queue.writeBuffer(b.argsBuffer!, 0, this.argsReset);
+      }
+      const cpass = enc.beginComputePass();
+      cpass.setPipeline(this.cullPipeline);
+      cpass.setBindGroup(0, this.cameraCullBind);
+      for (const b of active) {
+        cpass.setBindGroup(1, b.cullBind!);
+        cpass.dispatchWorkgroups(Math.ceil(b.activeCount / 64));
+      }
+      cpass.end();
+
+      if (this.shadows) {
+        const spass = enc.beginRenderPass({
+          colorAttachments: [],
+          depthStencilAttachment: {
+            view: this.shadowView,
+            depthClearValue: 1,
+            depthLoadOp: 'clear',
+            depthStoreOp: 'store',
+          },
+        });
+        spass.setPipeline(this.shadowPipeline);
+        spass.setBindGroup(0, this.cameraShadowBind);
+        for (const b of active) {
+          spass.setBindGroup(1, b.shadowBind!);
+          spass.setVertexBuffer(0, b.vertexBuffer);
+          spass.setIndexBuffer(b.indexBuffer, 'uint32');
+          spass.drawIndexedIndirect(b.argsBuffer!, 0);
+        }
+        spass.end();
+      }
+    }
+
+    const colorView = this.gpu.context.getCurrentTexture().createView();
+    const pass = enc.beginRenderPass({
+      colorAttachments: [{
+        view: colorView,
+        clearValue: { r: clear[0], g: clear[1], b: clear[2], a: clear[3] },
+        loadOp: 'clear',
+        storeOp: 'store',
+      }],
+      depthStencilAttachment: {
+        view: this.depthView,
+        depthClearValue: 1,
+        depthLoadOp: 'clear',
+        depthStoreOp: 'store',
+      },
+    });
+    let draws = 0;
+    if (active.length > 0) {
+      pass.setPipeline(this.mainPipeline);
+      pass.setBindGroup(0, this.cameraRenderBind);
+      for (const b of active) {
+        pass.setBindGroup(1, b.renderBind!);
+        pass.setVertexBuffer(0, b.vertexBuffer);
+        pass.setIndexBuffer(b.indexBuffer, 'uint32');
+        pass.drawIndexedIndirect(b.argsBuffer!, 0);
+        draws++;
+      }
+    }
+    pass.end();
+    this.queue.submit([enc.finish()]);
+    this.drawCalls = draws;
+    return draws;
+  }
+
+  destroy(): void {
+    for (const b of this.batches) {
+      b.vertexBuffer.destroy();
+      b.indexBuffer.destroy();
+      b.instanceBuffer?.destroy();
+      b.visibleBuffer?.destroy();
+      b.argsBuffer?.destroy();
+      b.paramsBuffer?.destroy();
+    }
+    this.batches.length = 0;
+    this.batchMap.clear();
+    this.depthTexture?.destroy();
+    this.shadowTexture.destroy();
+    this.cameraBuffer.destroy();
+    this.white.gpu.destroy();
+  }
+}

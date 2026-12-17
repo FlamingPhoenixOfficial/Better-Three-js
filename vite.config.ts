@@ -1,0 +1,23 @@
+import { defineConfig } from 'vite';
+
+// Library build. One ES-module file per entry point, plus .d.ts files from tsc.
+export default defineConfig({
+  build: {
+    target: 'es2022',
+    outDir: 'dist',
+    emptyOutDir: true,
+    sourcemap: true,
+    lib: {
+      formats: ['es'],
+      entry: {
+        index: 'src/index.ts',
+        physics: 'src/modules/physics.ts',
+        audio: 'src/modules/audio.ts',
+        save: 'src/modules/save.ts',
+        assets: 'src/modules/assets.ts',
+        gltf: 'src/gltf.ts',
+      },
+      fileName: (_format, entryName) => `${entryName}.js`,
+    },
+  },
+});

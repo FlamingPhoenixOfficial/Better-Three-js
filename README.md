@@ -1,1 +1,110 @@
 # Better-Three-js
+
+A small, fast, WebGPU-first 3D game library for the web. Built from scratch with TypeScript.
+It has a data-oriented core, GPU-driven drawing, built-in cameras and optional modules.
+
+The repo is the package. People use it straight from GitHub. No other host is needed.
+
+## Use it from GitHub
+
+### 1. With npm, straight from a version tag
+
+```bash
+npm install github:FlamingPhoenixOfficial/Better-Three-js#v0.1.0
+```
+
+The `prepare` script builds the package during install. Works with Vite, Webpack and other tools.
+
+```js
+import { createGame, Cube, Plane } from 'better-three-js';
+import { moveCircle } from 'better-three-js/physics';
+```
+
+### 2. In a plain web page, with no build tool
+
+```html
+<script type="module">
+  import { createGame, Cube, Plane }
+    from "https://esm.sh/gh/FlamingPhoenixOfficial/Better-Three-js@v0.1.0";
+</script>
+```
+
+The CDN reads the GitHub tag and serves the files. We host nothing.
+
+### 3. jsDelivr (built files inside the release tag)
+
+```
+https://cdn.jsdelivr.net/gh/FlamingPhoenixOfficial/Better-Three-js@v0.1.0/dist/index.js
+```
+
+### 4. Download the files
+
+Every GitHub Release has the built JavaScript files (dist/*.js) attached. Download them and put them in your project.
+
+Version tags (`v0.1.0`, `v0.2.0`, ...) never move, so links stay stable.
+
+## Quick start
+
+```js
+import { createGame, Cube, Plane } from 'better-three-js';
+
+const game = await createGame(); // full-window canvas (or pass { canvas })
+
+game.background(0x0e1420);
+game.world.spawn(Plane, { at: [0, 0, 0], scale: [20, 1, 20], color: 0x2b3446 });
+const cube = game.world.spawn(Cube, { at: [0, 1, 0], color: 0xff8a3d });
+
+game.cameras.thirdPerson(cube, { distance: 6 });
+game.onUpdate((dt) => game.world.turn(cube, dt));
+game.start();
+```
+
+## What is inside
+
+- **WebGPU only.** No WebGL layer. Shaders in WGSL.
+- **Data-oriented core.** Entities live in flat typed arrays.
+- **GPU-driven drawing.** A compute shader culls instances on the card, then indirect draws run.
+- **Built-in cameras.** Third-person follow and top-down orbit.
+- **Input.** Keyboard, mouse, touch stick, gamepad.
+- **glTF loader.** `.gltf` and `.glb` models.
+- **Directional shadows.** One shadow map with a soft 3x3 edge.
+- **Small core, optional parts.** Extra entry points load only when used.
+
+## Optional modules
+
+```js
+import { moveCircle, circlesOverlap, boxesOverlap, spheresOverlap } from 'better-three-js/physics';
+import { createAudio } from 'better-three-js/audio';
+import { save, load, remove, has } from 'better-three-js/save';
+import { loadText, loadJSON, loadImageBitmap } from 'better-three-js/assets';
+import { parseGLTF, loadGLTF, toModel } from 'better-three-js/gltf';
+```
+
+## Docs and demos
+
+- Docs site and live playground: https://flamingphoenixofficial.github.io/Better-Three-js/
+- The playground runs the library from source: spinning cube, textured cube, glTF model, 50,000 instanced cubes, and a small top-down game.
+
+## Limits in 0.1
+
+- Needs a browser with WebGPU. There is no WebGL fallback.
+- glTF files are merged into one mesh with the first material's color and texture.
+  Metallic-roughness maps, skinning and animation are not read yet.
+- Not in 0.1: 2D engine, visual editor, full physics, networking, publishing to npmjs.com or GitHub Packages.
+
+## Develop
+
+```bash
+npm install
+npm run dev            # site + playground at http://127.0.0.1:5173
+npm run typecheck
+npm run build          # dist/ (ES modules + .d.ts)
+npm run check:size     # fails if the core passes 30 KB gzip
+npm test               # tests of the built files
+npm run build:site     # site/dist
+npm run release -- 0.1.0   # build, commit dist/, create tag v0.1.0 (then: git push --follow-tags)
+```
+
+## License
+
+MIT. See [LICENSE](./LICENSE).

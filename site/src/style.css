@@ -1,0 +1,135 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0f17;
+  --panel: #121a27;
+  --line: #22304a;
+  --text: #e6edf7;
+  --muted: #95a4bb;
+  --accent: #ff9a4d;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.wrap {
+  width: min(1000px, calc(100% - 32px));
+  margin: 0 auto;
+}
+
+.top {
+  padding: 28px 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #101826, var(--bg));
+}
+
+.brand {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.tag { margin: 4px 0 0; color: var(--muted); }
+.links { margin: 8px 0 14px; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.stage { padding: 18px 0 8px; }
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.tab {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tab:hover { border-color: #3b5379; }
+.tab.active { background: var(--accent); border-color: var(--accent); color: #1a1208; font-weight: 700; }
+
+.viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0e1420;
+}
+
+#view {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#hud {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(10, 14, 22, 0.72);
+  font: 13px/1.4 ui-monospace, Consolas, monospace;
+  color: #ffe3b8;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+#hud:empty { display: none; }
+
+.hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  min-height: 1.6em;
+}
+
+.docs { padding: 18px 0 60px; }
+.docs h2 { margin: 34px 0 8px; font-size: 22px; }
+.docs h3 { margin: 22px 0 6px; font-size: 16px; color: #c8d5e8; }
+.docs p, .docs li { color: #c3cfe1; }
+.docs ul { padding-left: 20px; }
+
+pre {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font: 13px/1.55 ui-monospace, Consolas, monospace;
+}
+
+code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; }
+pre code { font-size: 13px; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th, td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+th { color: var(--muted); font-weight: 600; }

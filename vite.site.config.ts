@@ -1,0 +1,28 @@
+import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+
+const src = (path: string) => fileURLToPath(new URL(`./src/${path}`, import.meta.url));
+
+// Docs site and demo playground, deployed to GitHub Pages from main.
+// The build and preview use the Pages base path; the dev server serves at /.
+export default defineConfig(({ command, isPreview }) => ({
+  root: 'site',
+  base: command === 'serve' && !isPreview ? '/' : '/Better-Three-js/',
+  resolve: {
+    alias: [
+      { find: /^better-three-js\/physics$/, replacement: src('modules/physics.ts') },
+      { find: /^better-three-js\/audio$/, replacement: src('modules/audio.ts') },
+      { find: /^better-three-js\/save$/, replacement: src('modules/save.ts') },
+      { find: /^better-three-js\/assets$/, replacement: src('modules/assets.ts') },
+      { find: /^better-three-js\/gltf$/, replacement: src('gltf.ts') },
+      { find: /^better-three-js$/, replacement: src('index.ts') },
+    ],
+  },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    target: 'es2022',
+  },
+  server: { host: '127.0.0.1', port: 5173 },
+  preview: { host: '127.0.0.1', port: 4173 },
+}));

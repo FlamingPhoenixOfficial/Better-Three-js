@@ -1,0 +1,254 @@
+// Demo playground for the docs site. Runs the library straight from source.
+
+import { createGame, Cube, Plane, Sphere, showErrorScreen, type Entity, type Game } from 'better-three-js';
+import { moveCircle, circlesOverlap, type Box } from 'better-three-js/physics';
+import { createAudio } from 'better-three-js/audio';
+import { load, save } from 'better-three-js/save';
+
+const canvas = document.getElementById('view') as HTMLCanvasElement;
+const stage = document.getElementById('stage') as HTMLElement;
+const hintEl = document.getElementById('hint') as HTMLElement;
+const hud = document.getElementById('hud') as HTMLElement;
+const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.tab'));
+const base = import.meta.env.BASE_URL;
+
+let game!: Game;
+let cleanup: (() => void)[] = [];
+
+const DEFAULT_HINT = 'Drag to look around. The stats box shows frame rate, object count and draw calls.';
+
+function resetScene(): void {
+  for (const fn of cleanup) fn();
+  cleanup = [];
+  game.world.clear();
+  game.stats.hide();
+  hud.textContent = '';
+  game.background(0x0e1420);
+  game.light({
+    direction: [0.5, 1, 0.4],
+    color: 0xffffff,
+    intensity: 1.0,
+    ambient: 0x3a465c,
+    shadows: true,
+    shadowExtent: 26,
+  });
+}
+
+function checkerCanvas(size = 128, cells = 8): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const s = size / cells;
+  for (let y = 0; y < cells; y++) {
+    for (let x = 0; x < cells; x++) {
+      ctx.fillStyle = (x + y) % 2 ? '#22304a' : '#f5c26b';
+      ctx.fillRect(x * s, y * s, s, s);
+    }
+  }
+  return c;
+}
+
+function demoCube(): void {
+  const w = game.world;
+  w.spawn(Plane, { at: [0, 0, 0], scale: [24, 1, 24], color: 0x2b3446 });
+  const cube = w.spawn(Cube, { at: [0, 1.1, 0], scale: 1.6, color: 0xff8a3d });
+  // A child cube: its transform is relative to its parent.
+  w.spawn(Cube, { at: [0, 1.35, 0], scale: 0.3, color: 0x4cc9f0, parent: cube });
+  cleanup.push(game.onUpdate((dt) => w.turn(cube, dt * 0.8)));
+  game.cameras.thirdPerson([0, 1.1, 0], { distance: 6.5, height: 1.8, yaw: 0.6, pitch: 0.35 });
+  game.stats.show();
+}
+
+function demoTextured(): void {
+  const w = game.world;
+  const tex = game.createTexture(checkerCanvas());
+  w.spawn(Plane, { at: [0, 0, 0], scale: [14, 1, 14], texture: tex });
+  const cube = w.spawn(Cube, { at: [0, 1.2, 0], scale: 1.8, texture: tex });
+  const ball = w.spawn(Sphere, { at: [2.6, 0.7, 0.4], texture: tex, color: 0x9be7d0 });
+  cleanup.push(game.onUpdate((dt) => {
+    w.turn(cube, dt * 0.7);
+    w.turn(ball, dt * 1.3, dt * 0.4);
+  }));
+  game.cameras.thirdPerson([0.6, 1.1, 0], { distance: 7, height: 2, yaw: 0.5, pitch: 0.35 });
+  game.stats.show();
+}
+
+async function demoModel(): Promise<void> {
+  const w = game.world;
+  w.spawn(Plane, { at: [0, 0, 0], scale: [20, 1, 20], color: 0x2b3446 });
+  const model = await game.loadModel(base + 'sample.gltf');
+  const gem = w.spawn(model, { at: [0, 1.7, 0], scale: 1.25 });
+  cleanup.push(game.onUpdate((dt) => w.turn(gem, dt * 0.9)));
+  game.cameras.thirdPerson([0, 1.7, 0], { distance: 5.5, height: 1.4, yaw: 0.5, pitch: 0.3 });
+  game.stats.show();
+}
+
+function demoBench(): void {
+  const w = game.world;
+  game.light({ shadows: false });
+  const N = 50000;
+  const COLS = 250;
+  const ROWS = 200;
+  for (let i = 0; i < N; i++) {
+    const cx = i % COLS;
+    const cz = Math.floor(i / COLS);
+    const fx = cx / (COLS - 1) - 0.5;
+    const fz = cz / (ROWS - 1) - 0.5;
+    const wave = Math.sin(fx * 14) * Math.cos(fz * 11);
+    const y = 0.8 + Math.max(0, wave) * 6;
+    const t = Math.min(1, y / 6.8);
+    const color: [number, number, number] = [0.22 + 0.75 * t, 0.5 + 0.2 * (1 - t), 0.95 - 0.62 * t];
+    w.spawn(Cube, { at: [fx * 130, y, fz * 104], scale: 0.85, color });
+  }
+  const rig = game.cameras.topDown([0, 3, 0], { height: 54, back: 48, fov: 55, yaw: 0.3 });
+  cleanup.push(game.onUpdate((dt) => { rig.yaw += dt * 0.12; }));
+  game.stats.show();
+}
+
+function demoGame(): void {
+  const w = game.world;
+  const audio = createAudio();
+  cleanup.push(() => audio.close());
+
+  const boxes: Box[] = [];
+  w.spawn(Plane, { at: [0, 0, 0], scale: [46, 1, 46], color: 0x223048 });
+  const walls: [number, number, number, number, number][] = [
+    [-7, -4, 2.4, 2.4, 0x5b6b8c],
+    [6, 3, 2.6, 1.6, 0x5b6b8c],
+    [0, 8, 3.4, 1.2, 0x5b6b8c],
+    [-9, 7, 1.4, 3.2, 0x5b6b8c],
+    [9, -7, 2.2, 2.2, 0x5b6b8c],
+  ];
+  for (const [x, z, hw, hd, color] of walls) {
+    w.spawn(Cube, { at: [x, 1.0, z], scale: [hw * 2, 2, hd * 2], color });
+    boxes.push({ x, z, halfW: hw, halfD: hd });
+  }
+
+  let px = 0;
+  let pz = 0;
+  const playerRadius = 0.65;
+  const player = w.spawn(Sphere, { at: [px, 0.65, pz], scale: 1.3, color: 0x4cc9f0 });
+  const gems: { id: Entity; x: number; z: number }[] = [];
+  let score = 0;
+  let best = load<number>('topdown-best', 0);
+  const showScore = (): void => {
+    hud.textContent = `Score ${score} · Best ${best}`;
+  };
+  showScore();
+
+  const freeSpot = (): [number, number] | null => {
+    for (let tries = 0; tries < 30; tries++) {
+      const x = (Math.random() - 0.5) * 32;
+      const z = (Math.random() - 0.5) * 32;
+      if (Math.hypot(x - px, z - pz) < 5) continue;
+      if (boxes.some((b) => Math.abs(x - b.x) < b.halfW + 1.2 && Math.abs(z - b.z) < b.halfD + 1.2)) continue;
+      if (gems.some((g) => Math.hypot(x - g.x, z - g.z) < 3)) continue;
+      return [x, z];
+    }
+    return null;
+  };
+  const addGem = (): void => {
+    const p = freeSpot();
+    if (!p) return;
+    gems.push({ id: w.spawn(Cube, { at: [p[0], 0.7, p[1]], scale: 0.7, color: 0xffd166 }), x: p[0], z: p[1] });
+  };
+  while (gems.length < 5) {
+    const before = gems.length;
+    addGem();
+    if (gems.length === before) break;
+  }
+
+  cleanup.push(game.onUpdate((dt) => {
+    const mv = game.input.move;
+    if (game.input.pointer.pressed) audio.resume();
+    const len = Math.hypot(mv.x, mv.y);
+    if (len > 0.01) {
+      const speed = 8.5;
+      const k = (Math.min(1, len) / len) * speed * dt;
+      const r = moveCircle(px, pz, mv.x * k, mv.y * k, playerRadius, boxes);
+      px = Math.max(-21.5, Math.min(21.5, r.x));
+      pz = Math.max(-21.5, Math.min(21.5, r.z));
+    }
+    w.set(player, { at: [px, 0.65, pz] });
+    for (let i = gems.length - 1; i >= 0; i--) {
+      const g = gems[i];
+      w.turn(g.id, dt * 2.2);
+      if (circlesOverlap(px, pz, playerRadius + 0.25, g.x, g.z, 0.5)) {
+        w.destroy(g.id);
+        gems.splice(i, 1);
+        score++;
+        audio.tone(520 + Math.min(score, 20) * 28, 0.12, 'triangle', 0.22, 880 + Math.min(score, 20) * 30);
+        if (score > best) {
+          best = score;
+          save('topdown-best', best);
+        }
+        showScore();
+        addGem();
+      }
+    }
+  }));
+  game.cameras.topDown(player, { height: 17, back: 9, yaw: 0.0 });
+  game.stats.show();
+}
+
+const demos: Record<string, { hint: string; run: () => void | Promise<void> }> = {
+  cube: {
+    hint: 'A parent cube and a child cube, with a directional shadow. Drag to look around.',
+    run: demoCube,
+  },
+  textured: {
+    hint: 'A checkerboard canvas texture on a plane, a cube and a sphere. Drag to look around.',
+    run: demoTextured,
+  },
+  model: {
+    hint: 'A .gltf model loaded and merged into one mesh. Drag to look around.',
+    run: demoModel,
+  },
+  bench: {
+    hint: '50,000 instanced cubes in ONE draw call. A compute shader culls off-screen cubes on the GPU. Shadows are off for this demo.',
+    run: demoBench,
+  },
+  game: {
+    hint: 'Move with WASD, arrow keys, the left gamepad stick, or drag the left half of the screen on touch. Collect the gold cubes.',
+    run: demoGame,
+  },
+};
+
+let current = '';
+
+function switchDemo(key: string): void {
+  const demo = demos[key];
+  if (!demo) return;
+  current = key;
+  for (const tab of tabs) tab.classList.toggle('active', tab.dataset.demo === key);
+  hintEl.textContent = demo.hint;
+  resetScene();
+  void Promise.resolve(demo.run()).catch((err: unknown) => {
+    hintEl.textContent = `Demo failed to load: ${(err as Error).message}`;
+  });
+}
+
+async function main(): Promise<void> {
+  try {
+    game = await createGame({ canvas, background: 0x0e1420 });
+    (window as unknown as { betterGame: Game }).betterGame = game;
+  } catch (err) {
+    hintEl.textContent = 'WebGPU is not available in this browser.';
+    showErrorScreen((err as Error).message, stage);
+    return;
+  }
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      if (tab.dataset.demo && tab.dataset.demo !== current) switchDemo(tab.dataset.demo);
+    });
+  }
+  game.start();
+  const fromHash = location.hash.replace(/^#/, '');
+  switchDemo(fromHash in demos ? fromHash : 'cube');
+
+  // A visible hint for the default camera controls.
+  tabs[0]?.setAttribute('title', DEFAULT_HINT);
+}
+
+void main();

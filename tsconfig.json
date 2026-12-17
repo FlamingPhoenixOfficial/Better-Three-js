@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["@webgpu/types", "node"],
+    "paths": {
+      "better-three-js": ["./src/index.ts"],
+      "better-three-js/physics": ["./src/modules/physics.ts"],
+      "better-three-js/audio": ["./src/modules/audio.ts"],
+      "better-three-js/save": ["./src/modules/save.ts"],
+      "better-three-js/assets": ["./src/modules/assets.ts"],
+      "better-three-js/gltf": ["./src/gltf.ts"]
+    },
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true
+  },
+  "include": ["src", "site/src", "vite.config.ts", "vite.site.config.ts"]
+}
