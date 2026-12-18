@@ -123,6 +123,39 @@ function demoBench(): void {
   game.stats.show();
 }
 
+function demoVfx(): void {
+  const w = game.world;
+  w.spawn(Plane, { at: [0, 0, 0], scale: [28, 1, 28], color: 0x18202f });
+  const pillar = w.spawn(Cube, { at: [0, 0.55, 0], scale: [1.7, 1.1, 1.7], color: 0x2c3a55 });
+  w.spawn(Cube, { at: [0, 1.2, 0], scale: 0.55, color: 0x4cc9f0, parent: pillar });
+  // Two GPU particle emitters: fire and rising embers.
+  const fire = game.vfx({
+    max: 14000, at: [0, 1.42, 0], spread: 0.35,
+    velocity: [0, 3.4, 0], speed: 1.9,
+    gravity: [0, -3.0, 0], drag: 0.9,
+    life: [0.5, 1.2], size: [0.44, 0.06],
+    color: [1, 0.62, 0.18, 1], colorEnd: [0.9, 0.1, 0, 0], intensity: 1.5, rate: 12000,
+  });
+  const embers = game.vfx({
+    max: 5000, at: [0, 1.8, 0], spread: 0.9,
+    velocity: [0, 2.2, 0], speed: 1.3,
+    gravity: [0, 0.5, 0], drag: 0.3,
+    life: [1.4, 3.0], size: [0.14, 0.02],
+    color: [1, 0.8, 0.35, 1], colorEnd: [1, 0.3, 0.05, 0], intensity: 2.0, rate: 2000,
+  });
+  cleanup.push(() => {
+    fire.dispose();
+    embers.dispose();
+  });
+  const rig = game.cameras.thirdPerson([0, 1.7, 0], { distance: 9, height: 1.5, yaw: 0.6, pitch: 0.28 });
+  cleanup.push(orbit(rig));
+  cleanup.push(game.onUpdate((dt) => {
+    w.turn(pillar, dt * 0.5);
+    rig.yaw += dt * 0.14;
+  }));
+  game.stats.show();
+}
+
 function demoGame(): void {
   const w = game.world;
   const audio = createAudio();
@@ -230,6 +263,10 @@ const demos: Record<string, { hint: string; run: () => void | Promise<void> }> =
   bench: {
     hint: '50,000 instanced cubes in ONE draw call. A compute shader culls off-screen cubes on the GPU. Shadows are off for this demo.',
     run: demoBench,
+  },
+  vfx: {
+    hint: 'GPU particles: a fire emitter (14,000) and embers (5,000) simulated on the card, one draw call each. Drag to look around.',
+    run: demoVfx,
   },
   game: {
     hint: 'Move with WASD, arrow keys, the left gamepad stick, or drag the left half of the screen on touch. Collect the gold cubes.',

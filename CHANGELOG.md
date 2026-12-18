@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.2 - 2026-12-18
+
+GPU VFX (particles) and the VFX test suite:
+
+- New `game.vfx(options)` particle emitters. A compute shader simulates particles and builds a visible list; a single indirect draw paints soft billboards. Additive and alpha blending, gravity, drag, spawn spread, size and color fade over life, `set()`, `burst()`, `clear()`, `prewarm()`, `dispose()` and a live particle count.
+- `Stats` now shows live particles and GPU pass time (when the device has `timestamp-query`). `renderer.gpuMs` holds the GPU time of the main pass.
+- VFX test page (`bench/vfx.html`) and runner (`npm run bench:vfx`): 11 scenarios, each with live on-screen FPS, frame time, 1% low, GPU pass time, particle counts, draw calls and objects. Frame rate counts completed GPU frames.
+- The playground has a new VFX particles demo; the docs and README list the new API.
+- New tests for the VFX emitter logic in `tests/vfx.test.mjs` (22 tests in total).
+
 ## v0.1.1 - 2026-12-18
 
 Review fixes:

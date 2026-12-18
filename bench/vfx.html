@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Better-Three-js VFX test</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root { color-scheme: dark; }
+      html, body {
+        margin: 0; height: 100%; overflow: hidden; background: #05070d; color: #e8eef8;
+        font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      #view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+      #bar {
+        position: fixed; top: 0; left: 0; right: 0; z-index: 5;
+        display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+        padding: 10px 12px 14px;
+        background: linear-gradient(180deg, rgba(5, 7, 13, 0.94), rgba(5, 7, 13, 0.6) 70%, rgba(5, 7, 13, 0));
+      }
+      #bar .brand { font-weight: 700; color: #ffb066; letter-spacing: 0.01em; }
+      #tests { display: flex; flex-wrap: wrap; gap: 6px; }
+      .test {
+        border: 1px solid #263652; background: rgba(18, 26, 39, 0.86); color: #dbe6f5;
+        border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 12px; cursor: pointer;
+      }
+      .test:hover { border-color: #3d5a86; }
+      .test.active { background: #ff9a4d; border-color: #ff9a4d; color: #1a1208; font-weight: 700; }
+      #panel {
+        position: fixed; top: 92px; right: 12px; width: 290px; padding: 14px 16px;
+        border-radius: 12px; background: rgba(9, 13, 22, 0.84);
+        border: 1px solid rgba(50, 72, 108, 0.6); backdrop-filter: blur(6px); z-index: 4;
+      }
+      #fps {
+        display: flex; align-items: baseline; gap: 8px; color: #fff;
+        font: 800 46px/1 ui-monospace, Consolas, monospace;
+      }
+      #fps small { font: 600 12px/1 system-ui, sans-serif; letter-spacing: 0.12em; color: #93a6c4; }
+      #sub { margin: 6px 0 10px; color: #b9c8dd; font: 12px/1.5 ui-monospace, Consolas, monospace; }
+      #hint { margin: 0 0 12px; color: #9fb0c8; font-size: 12px; min-height: 3em; }
+      dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 12px; }
+      dt { color: #8fa2bf; }
+      dd {
+        margin: 0; text-align: right; font-family: ui-monospace, Consolas, monospace;
+        color: #e8eef8; overflow-wrap: anywhere;
+      }
+      #measure {
+        margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(50, 72, 108, 0.5);
+        font-size: 12px; color: #ffd9ad; min-height: 2.9em;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="bar">
+      <span class="brand">Better-Three-js · VFX test</span>
+      <div id="tests"></div>
+    </div>
+    <aside id="panel">
+      <div id="fps"><span id="fps-num">--</span><small>FPS</small></div>
+      <div id="sub">-- ms · 1% low -- · GPU -- ms</div>
+      <p id="hint"></p>
+      <dl>
+        <dt>Particles</dt><dd id="s-particles">-</dd>
+        <dt>Emitters</dt><dd id="s-emitters">-</dd>
+        <dt>Draw calls</dt><dd id="s-draws">-</dd>
+        <dt>Objects</dt><dd id="s-objects">-</dd>
+        <dt>Resolution</dt><dd id="s-res">-</dd>
+        <dt>GPU pass</dt><dd id="s-gpu">-</dd>
+        <dt>Adapter</dt><dd id="s-adapter">-</dd>
+      </dl>
+      <div id="measure">Warming up...</div>
+    </aside>
+    <script type="module" src="/src/vfx.ts"></script>
+  </body>
+</html>

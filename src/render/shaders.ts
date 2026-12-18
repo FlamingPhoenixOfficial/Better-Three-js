@@ -1,6 +1,6 @@
 // WGSL shader sources: the culling compute shader and the main draw shader.
 
-const CAMERA_STRUCT = /* wgsl */ `
+export const CAMERA_STRUCT = /* wgsl */ `
 struct Camera {
   viewProj: mat4x4f,
   lightViewProj: mat4x4f,
@@ -10,6 +10,8 @@ struct Camera {
   lightColor: vec4f,
   ambient: vec4f,
   misc: vec4f,
+  camRight: vec4f,
+  camUp: vec4f,
 };
 `;
 

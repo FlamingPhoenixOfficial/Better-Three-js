@@ -12,18 +12,19 @@ async function u(e) {
 	if (!l()) throw new c("This browser has no WebGPU. Use a recent Chrome, Edge, Firefox or Safari.");
 	let t = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
 	if (!t) throw new c("WebGPU is present, but this device has no usable graphics adapter.");
-	let n = await t.requestDevice(), r = e.getContext("webgpu");
-	if (!r) throw new c("Could not get a WebGPU context from the canvas.");
-	let i = navigator.gpu.getPreferredCanvasFormat();
-	return r.configure({
-		device: n,
-		format: i,
+	let n = t.features.has("timestamp-query"), r = await t.requestDevice(n ? { requiredFeatures: ["timestamp-query"] } : {}), i = e.getContext("webgpu");
+	if (!i) throw new c("Could not get a WebGPU context from the canvas.");
+	let a = navigator.gpu.getPreferredCanvasFormat();
+	return i.configure({
+		device: r,
+		format: a,
 		alphaMode: "opaque"
 	}), {
-		device: n,
-		context: r,
-		format: i,
-		canvas: e
+		device: r,
+		context: i,
+		format: a,
+		canvas: e,
+		timestamps: n
 	};
 }
 function d(e, t) {
@@ -171,7 +172,7 @@ function S(e) {
 	];
 }
 // src/render/shaders.ts
-var C = "\nstruct Camera {\n  viewProj: mat4x4f,\n  lightViewProj: mat4x4f,\n  frustum: array<vec4f, 6>,\n  eye: vec4f,\n  lightDir: vec4f,\n  lightColor: vec4f,\n  ambient: vec4f,\n  misc: vec4f,\n};\n", w = "\nstruct Instance {\n  r0: vec4f,\n  r1: vec4f,\n  r2: vec4f,\n  color: vec4f,\n};\n", T = `
+var C = "\nstruct Camera {\n  viewProj: mat4x4f,\n  lightViewProj: mat4x4f,\n  frustum: array<vec4f, 6>,\n  eye: vec4f,\n  lightDir: vec4f,\n  lightColor: vec4f,\n  ambient: vec4f,\n  misc: vec4f,\n  camRight: vec4f,\n  camUp: vec4f,\n};\n", w = "\nstruct Instance {\n  r0: vec4f,\n  r1: vec4f,\n  r2: vec4f,\n  color: vec4f,\n};\n", T = `
 ${C}
 ${w}
 
@@ -307,7 +308,331 @@ fn fs(in: VOut) -> @location(0) vec4f {
   let color = base.rgb * (sky + diff) + spec;
   return vec4f(color, base.a);
 }
-`, D = 64, O = 512, k = 2048, A = {
+`, D = "\nstruct Emitter {\n  originSpread: vec4f,\n  velocity: vec4f,\n  gravityDrag: vec4f,\n  lifeSize: vec4f,\n  colorA: vec4f,\n  colorB: vec4f,\n  timing: vec4f,\n  counts: vec4<u32>,\n};\n", O = "\nstruct Particle {\n  posLife: vec4f,\n  velMax: vec4f,\n  misc: vec4f,\n};\n", k = `
+${D}
+${O}
+
+@group(0) @binding(0) var<uniform> e: Emitter;
+@group(0) @binding(1) var<storage, read_write> particles: array<Particle>;
+@group(0) @binding(2) var<storage, read_write> spawnCounter: atomic<u32>;
+@group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
+@group(0) @binding(4) var<storage, read_write> visible: array<u32>;
+
+fn hashU(x: u32) -> u32 {
+  var v = x * 747796405u + 2891336453u;
+  v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+  return (v >> 22u) ^ v;
+}
+
+fn unit(x: u32) -> f32 {
+  return min(f32(hashU(x)) * 2.3283064e-10, 0.99999994);
+}
+
+fn dir3(a: f32, b: f32) -> vec3f {
+  let z = 2.0 * a - 1.0;
+  let r = sqrt(max(0.0, 1.0 - z * z));
+  let phi = 6.28318530718 * b;
+  return vec3f(r * cos(phi), z, r * sin(phi));
+}
+
+@compute @workgroup_size(64)
+fn simulate(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i >= e.counts.y) {
+    return;
+  }
+  let dt = e.timing.x;
+  var p = particles[i];
+  let life = p.posLife.w - dt;
+  if (life > 0.0) {
+    var pos = p.posLife.xyz + p.velMax.xyz * dt;
+    var vel = p.velMax.xyz + e.gravityDrag.xyz * dt;
+    vel = vel * clamp(1.0 - e.gravityDrag.w * dt, 0.0, 1.0);
+    p.posLife = vec4f(pos, life);
+    p.velMax = vec4f(vel, p.velMax.w);
+    particles[i] = p;
+    let outSlot = atomicAdd(&args[1], 1u);
+    visible[outSlot] = i;
+    return;
+  }
+  // Dead particle: respawn it while this frame's spawn budget lasts.
+  if (e.counts.x == 0u) {
+    return;
+  }
+  let taken = atomicAdd(&spawnCounter, 1u);
+  if (taken >= e.counts.x) {
+    return;
+  }
+  let seed = hashU(i * 747796405u + e.counts.z * 362437u + 13u);
+  let spawnDir = dir3(unit(seed), unit(seed + 1u));
+  let velDir = dir3(unit(seed + 2u), unit(seed + 3u));
+  let radius = pow(unit(seed + 4u), 0.3333333) * e.originSpread.w;
+  let pos = e.originSpread.xyz + spawnDir * radius;
+  let vel = e.velocity.xyz + velDir * (e.velocity.w * unit(seed + 5u));
+  let lifeNew = mix(e.lifeSize.x, e.lifeSize.y, unit(seed + 6u));
+  let sizeMul = 0.65 + 0.7 * unit(seed + 7u);
+  p.posLife = vec4f(pos, lifeNew);
+  p.velMax = vec4f(vel, lifeNew);
+  p.misc = vec4f(sizeMul, unit(seed + 8u), 0.0, 0.0);
+  particles[i] = p;
+  let outSlot = atomicAdd(&args[1], 1u);
+  visible[outSlot] = i;
+}
+`, A = `
+${C}
+${D}
+${O}
+
+@group(0) @binding(0) var<uniform> cam: Camera;
+@group(1) @binding(0) var<uniform> e: Emitter;
+@group(1) @binding(1) var<storage, read> particles: array<Particle>;
+@group(1) @binding(2) var<storage, read> visible: array<u32>;
+
+struct POut {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) color: vec4f,
+};
+
+@vertex
+fn vsParticles(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> POut {
+  var corners = array<vec2f, 6>(
+    vec2f(-1.0, -1.0),
+    vec2f(1.0, -1.0),
+    vec2f(1.0, 1.0),
+    vec2f(-1.0, -1.0),
+    vec2f(1.0, 1.0),
+    vec2f(-1.0, 1.0),
+  );
+  let c = corners[vi];
+  let p = particles[visible[ii]];
+  let maxLife = max(p.velMax.w, 0.0001);
+  let t = clamp(1.0 - p.posLife.w / maxLife, 0.0, 1.0);
+  let half = mix(e.lifeSize.z, e.lifeSize.w, t) * p.misc.x * 0.5;
+  let world = p.posLife.xyz + (cam.camRight.xyz * c.x + cam.camUp.xyz * c.y) * half;
+  let col = mix(e.colorA, e.colorB, t);
+  let fade = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.75, 1.0, t));
+  let alpha = col.a * fade;
+  var out: POut;
+  out.pos = cam.viewProj * vec4f(world, 1.0);
+  out.uv = c;
+  out.color = vec4f(col.rgb * (alpha * e.timing.y), alpha);
+  return out;
+}
+
+@fragment
+fn fsParticles(in: POut) -> @location(0) vec4f {
+  let d = length(in.uv);
+  let f = max(0.0, 1.0 - d);
+  return in.color * (f * f);
+}
+`, j = 12, M = 48, N = 128, P = 64, F = /* @__PURE__ */ new Uint32Array(1), I = new Uint32Array([
+	6,
+	0,
+	0,
+	0
+]), L = class {
+	host;
+	max;
+	live = 0;
+	blend = "add";
+	active = !0;
+	rate = 0;
+	intensity = 1;
+	at = [
+		0,
+		0,
+		0
+	];
+	spread = 0;
+	velocity = [
+		0,
+		0,
+		0
+	];
+	speed = 0;
+	gravity = [
+		0,
+		0,
+		0
+	];
+	drag = 0;
+	lifeMin = .5;
+	lifeMax = 1.2;
+	sizeStart = .3;
+	sizeEnd = 0;
+	colorA = [
+		1,
+		1,
+		1,
+		1
+	];
+	colorB = [
+		0,
+		0,
+		0,
+		0
+	];
+	autoRate = !0;
+	pending = 0;
+	time = 0;
+	frame = 0;
+	disposed = !1;
+	device;
+	particlesBuffer;
+	visibleBuffer;
+	argsBuffer;
+	counterBuffer;
+	uniformBuffer;
+	readBuffer;
+	uniformData = new ArrayBuffer(N);
+	uF32 = new Float32Array(this.uniformData);
+	uU32 = new Uint32Array(this.uniformData);
+	simBind;
+	drawBind;
+	copying = !1;
+	readBusy = !1;
+	constructor(e, t = {}) {
+		this.host = e;
+		let n = e.device;
+		this.device = n;
+		let r = Math.floor(n.limits.maxStorageBufferBindingSize / M), i = n.limits.maxComputeWorkgroupsPerDimension * P, a = Math.floor(t.max ?? 1e4);
+		this.max = Math.max(1, Math.min(Number.isFinite(a) ? a : 1e4, r, i)), this.particlesBuffer = n.createBuffer({
+			size: this.max * M,
+			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+		}), this.visibleBuffer = n.createBuffer({
+			size: this.max * 4,
+			usage: GPUBufferUsage.STORAGE
+		}), this.argsBuffer = n.createBuffer({
+			size: 16,
+			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC
+		}), this.counterBuffer = n.createBuffer({
+			size: 4,
+			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+		}), this.uniformBuffer = n.createBuffer({
+			size: N,
+			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+		}), this.readBuffer = n.createBuffer({
+			size: 16,
+			usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST
+		}), this.simBind = n.createBindGroup({
+			layout: e.simLayout,
+			entries: [
+				{
+					binding: 0,
+					resource: { buffer: this.uniformBuffer }
+				},
+				{
+					binding: 1,
+					resource: { buffer: this.particlesBuffer }
+				},
+				{
+					binding: 2,
+					resource: { buffer: this.counterBuffer }
+				},
+				{
+					binding: 3,
+					resource: { buffer: this.argsBuffer }
+				},
+				{
+					binding: 4,
+					resource: { buffer: this.visibleBuffer }
+				}
+			]
+		}), this.drawBind = n.createBindGroup({
+			layout: e.emitterLayout,
+			entries: [
+				{
+					binding: 0,
+					resource: { buffer: this.uniformBuffer }
+				},
+				{
+					binding: 1,
+					resource: { buffer: this.particlesBuffer }
+				},
+				{
+					binding: 2,
+					resource: { buffer: this.visibleBuffer }
+				}
+			]
+		}), n.queue.writeBuffer(this.argsBuffer, 0, I), this.apply(t), t.prewarm && t.prewarm > 0 && this.prewarm(t.prewarm);
+	}
+	set(e) {
+		return this.disposed || this.apply(e), this;
+	}
+	burst(e = this.max) {
+		return this.disposed || (this.pending = Math.min(this.max, this.pending + Math.max(0, e))), this;
+	}
+	clear() {
+		return this.disposed || (this.device.queue.writeBuffer(this.particlesBuffer, 0, new Float32Array(this.max * j)), this.pending = 0, this.live = 0), this;
+	}
+	prewarm(e) {
+		if (this.disposed || e <= 0) return this;
+		let t = Math.min(240, Math.max(1, Math.round(e * 60))), n = e / t;
+		for (let e = 0; e < t; e++) {
+			let e = this.device.createCommandEncoder();
+			this.simulate(e, n, !1), this.device.queue.submit([e.finish()]);
+		}
+		return this;
+	}
+	dispose() {
+		this.disposed || (this.disposed = !0, this.host.remove(this), this.particlesBuffer.destroy(), this.visibleBuffer.destroy(), this.argsBuffer.destroy(), this.counterBuffer.destroy(), this.uniformBuffer.destroy(), this.readBuffer.destroy());
+	}
+	simulate(e, t, n = !0) {
+		if (this.disposed) return;
+		this.active && (this.pending += this.rate * t);
+		let r = 0;
+		this.pending >= 1 && (r = Math.min(this.max, Math.floor(this.pending)), this.pending = Math.max(0, this.pending - r)), this.frame = this.frame + 1 >>> 0, this.time += t;
+		let i = this.uF32;
+		i[0] = this.at[0], i[1] = this.at[1], i[2] = this.at[2], i[3] = this.spread, i[4] = this.velocity[0], i[5] = this.velocity[1], i[6] = this.velocity[2], i[7] = this.speed, i[8] = this.gravity[0], i[9] = this.gravity[1], i[10] = this.gravity[2], i[11] = this.drag, i[12] = this.lifeMin, i[13] = this.lifeMax, i[14] = this.sizeStart, i[15] = this.sizeEnd, i[16] = this.colorA[0], i[17] = this.colorA[1], i[18] = this.colorA[2], i[19] = this.colorA[3], i[20] = this.colorB[0], i[21] = this.colorB[1], i[22] = this.colorB[2], i[23] = this.colorB[3], i[24] = t, i[25] = this.intensity, i[26] = this.time, i[27] = 0;
+		let a = this.uU32;
+		a[28] = r, a[29] = this.max, a[30] = this.frame, a[31] = 0;
+		let o = this.device.queue;
+		o.writeBuffer(this.uniformBuffer, 0, this.uniformData), o.writeBuffer(this.counterBuffer, 0, F), o.writeBuffer(this.argsBuffer, 0, I);
+		let s = e.beginComputePass();
+		s.setPipeline(this.host.simPipeline), s.setBindGroup(0, this.simBind), s.dispatchWorkgroups(Math.ceil(this.max / P)), s.end(), n && !this.readBusy && (e.copyBufferToBuffer(this.argsBuffer, 0, this.readBuffer, 0, 16), this.copying = !0);
+	}
+	afterSubmit() {
+		if (this.disposed || !this.copying || this.readBusy) return;
+		this.copying = !1, this.readBusy = !0;
+		let e = this.readBuffer;
+		e.mapAsync(GPUMapMode.READ).then(() => {
+			if (this.disposed) {
+				this.readBusy = !1;
+				return;
+			}
+			let t = new Uint32Array(e.getMappedRange());
+			this.live = t[1] ?? 0, e.unmap(), this.readBusy = !1;
+		}).catch(() => {
+			this.readBusy = !1;
+		});
+	}
+	draw(e) {
+		return !this.disposed && (e.setPipeline(this.host.pipelines[this.blend]), e.setBindGroup(0, this.host.cameraBind), e.setBindGroup(1, this.drawBind), e.drawIndirect(this.argsBuffer, 0), !0);
+	}
+	apply(e) {
+		if (e.at && (this.at = [
+			e.at[0],
+			e.at[1],
+			e.at[2]
+		]), e.spread !== void 0 && (this.spread = Math.max(0, e.spread)), e.velocity && (this.velocity = [
+			e.velocity[0],
+			e.velocity[1],
+			e.velocity[2]
+		]), e.speed !== void 0 && (this.speed = Math.max(0, e.speed)), e.gravity && (this.gravity = [
+			e.gravity[0],
+			e.gravity[1],
+			e.gravity[2]
+		]), e.drag !== void 0 && (this.drag = Math.max(0, e.drag)), e.life !== void 0) {
+			if (typeof e.life == "number") this.lifeMin = this.lifeMax = Math.max(.01, e.life);
+			else {
+				let t = Math.max(.01, e.life[0]), n = Math.max(.01, e.life[1]);
+				this.lifeMin = Math.min(t, n), this.lifeMax = Math.max(t, n);
+			}
+		}
+		e.size !== void 0 && (typeof e.size == "number" ? this.sizeStart = this.sizeEnd = Math.max(0, e.size) : (this.sizeStart = Math.max(0, e.size[0]), this.sizeEnd = Math.max(0, e.size[1]))), e.color !== void 0 && (this.colorA = S(e.color)), e.colorEnd !== void 0 && (this.colorB = S(e.colorEnd)), e.blend !== void 0 && (this.blend = e.blend === "alpha" ? "alpha" : "add"), e.intensity !== void 0 && (this.intensity = Math.max(0, e.intensity)), e.active !== void 0 && (this.active = !!e.active), e.rate !== void 0 && (this.rate = Math.max(0, e.rate), this.autoRate = !1), this.autoRate && (this.rate = this.max / Math.max(.05, (this.lifeMin + this.lifeMax) * .5));
+	}
+}, R = 64, z = 512, B = 2048, V = {
 	arrayStride: 32,
 	attributes: [
 		{
@@ -326,11 +651,13 @@ fn fs(in: VOut) -> @location(0) vec4f {
 			format: "float32x2"
 		}
 	]
-}, j = class {
+}, H = class {
 	device;
 	batches = [];
 	white;
+	vfxList = [];
 	drawCalls = 0;
+	gpuMs = 0;
 	lightDir = [
 		.45,
 		1,
@@ -354,8 +681,15 @@ fn fs(in: VOut) -> @location(0) vec4f {
 	cullPipeline;
 	mainPipeline;
 	shadowPipeline;
+	vfxSimPipeline;
+	vfxPipelines;
+	vfxHost;
+	querySet = null;
+	queryResolve = null;
+	queryRead = null;
+	queryBusy = !1;
 	cameraBuffer;
-	cameraData = new Float32Array(O / 4);
+	cameraData = new Float32Array(z / 4);
 	cameraCullBind;
 	cameraRenderBind;
 	cameraShadowBind;
@@ -410,8 +744,8 @@ fn fs(in: VOut) -> @location(0) vec4f {
 			addressModeV: "repeat"
 		}), this.shadowTexture = t.createTexture({
 			size: [
-				k,
-				k,
+				B,
+				B,
 				1
 			],
 			format: "depth32float",
@@ -421,7 +755,7 @@ fn fs(in: VOut) -> @location(0) vec4f {
 			magFilter: "nearest",
 			minFilter: "nearest"
 		}), this.cameraBuffer = t.createBuffer({
-			size: O,
+			size: z,
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
 		});
 		let r = t.createShaderModule({
@@ -446,7 +780,7 @@ fn fs(in: VOut) -> @location(0) vec4f {
 			vertex: {
 				module: i,
 				entryPoint: "vs",
-				buffers: [A]
+				buffers: [V]
 			},
 			fragment: {
 				module: i,
@@ -468,7 +802,7 @@ fn fs(in: VOut) -> @location(0) vec4f {
 			vertex: {
 				module: i,
 				entryPoint: "vsShadow",
-				buffers: [A]
+				buffers: [V]
 			},
 			primitive: {
 				topology: "triangle-list",
@@ -481,7 +815,128 @@ fn fs(in: VOut) -> @location(0) vec4f {
 				depthBias: 2,
 				depthBiasSlopeScale: 2
 			}
-		}), this.cullLayout1 = this.cullPipeline.getBindGroupLayout(1), this.renderLayout1 = this.mainPipeline.getBindGroupLayout(1), this.shadowLayout1 = this.shadowPipeline.getBindGroupLayout(1), this.cameraCullBind = t.createBindGroup({
+		}), this.cullLayout1 = this.cullPipeline.getBindGroupLayout(1), this.renderLayout1 = this.mainPipeline.getBindGroupLayout(1), this.shadowLayout1 = this.shadowPipeline.getBindGroupLayout(1);
+		let a = t.createShaderModule({
+			code: k,
+			label: "vfx-sim"
+		});
+		this.vfxSimPipeline = t.createComputePipeline({
+			layout: "auto",
+			label: "vfx-sim",
+			compute: {
+				module: a,
+				entryPoint: "simulate"
+			}
+		});
+		let o = this.vfxSimPipeline.getBindGroupLayout(0), s = t.createBindGroupLayout({
+			label: "vfx-camera",
+			entries: [{
+				binding: 0,
+				visibility: GPUShaderStage.VERTEX,
+				buffer: { type: "uniform" }
+			}]
+		}), c = t.createBindGroupLayout({
+			label: "vfx-emitter",
+			entries: [
+				{
+					binding: 0,
+					visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+					buffer: { type: "uniform" }
+				},
+				{
+					binding: 1,
+					visibility: GPUShaderStage.VERTEX,
+					buffer: { type: "read-only-storage" }
+				},
+				{
+					binding: 2,
+					visibility: GPUShaderStage.VERTEX,
+					buffer: { type: "read-only-storage" }
+				}
+			]
+		}), l = t.createBindGroup({
+			layout: s,
+			entries: [{
+				binding: 0,
+				resource: { buffer: this.cameraBuffer }
+			}]
+		}), u = t.createShaderModule({
+			code: A,
+			label: "vfx-draw"
+		}), d = t.createPipelineLayout({
+			label: "vfx",
+			bindGroupLayouts: [s, c]
+		}), f = (n) => t.createRenderPipeline({
+			layout: d,
+			label: "vfx",
+			vertex: {
+				module: u,
+				entryPoint: "vsParticles"
+			},
+			fragment: {
+				module: u,
+				entryPoint: "fsParticles",
+				targets: [{
+					format: e.format,
+					blend: n
+				}]
+			},
+			primitive: {
+				topology: "triangle-list",
+				cullMode: "none"
+			},
+			depthStencil: {
+				format: "depth24plus",
+				depthWriteEnabled: !1,
+				depthCompare: "less"
+			}
+		});
+		this.vfxPipelines = {
+			add: f({
+				color: {
+					srcFactor: "one",
+					dstFactor: "one",
+					operation: "add"
+				},
+				alpha: {
+					srcFactor: "one",
+					dstFactor: "one",
+					operation: "add"
+				}
+			}),
+			alpha: f({
+				color: {
+					srcFactor: "one",
+					dstFactor: "one-minus-src-alpha",
+					operation: "add"
+				},
+				alpha: {
+					srcFactor: "one",
+					dstFactor: "one-minus-src-alpha",
+					operation: "add"
+				}
+			})
+		}, this.vfxHost = {
+			device: t,
+			simLayout: o,
+			emitterLayout: c,
+			cameraBind: l,
+			simPipeline: this.vfxSimPipeline,
+			pipelines: this.vfxPipelines,
+			remove: (e) => {
+				let t = this.vfxList.indexOf(e);
+				t >= 0 && this.vfxList.splice(t, 1);
+			}
+		}, e.timestamps && (this.querySet = t.createQuerySet({
+			type: "timestamp",
+			count: 2
+		}), this.queryResolve = t.createBuffer({
+			size: 256,
+			usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC
+		}), this.queryRead = t.createBuffer({
+			size: 16,
+			usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST
+		})), this.cameraCullBind = t.createBindGroup({
 			layout: this.cullPipeline.getBindGroupLayout(0),
 			entries: [{
 				binding: 0,
@@ -611,7 +1066,7 @@ fn fs(in: VOut) -> @location(0) vec4f {
 		e.capacity = n, e.data = new Float32Array(n * 16), e.instanceBuffer?.destroy(), e.visibleBuffer?.destroy(), e.argsBuffer?.destroy(), e.paramsBuffer?.destroy();
 		let r = this.device;
 		e.instanceBuffer = r.createBuffer({
-			size: n * D,
+			size: n * R,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
 		}), e.visibleBuffer = r.createBuffer({
 			size: n * 4,
@@ -694,20 +1149,25 @@ fn fs(in: VOut) -> @location(0) vec4f {
 			1,
 			0
 		]), g = v(-p, p, -p, p, .1, m * 2);
-		c.set(b(g, h), 16), x(s, c.subarray(32, 56)), c[56] = e[0], c[57] = e[1], c[58] = e[2], c[59] = 1, c[60] = l, c[61] = u, c[62] = d, c[63] = 0, c[64] = this.lightColor[0], c[65] = this.lightColor[1], c[66] = this.lightColor[2], c[67] = this.lightIntensity, c[68] = this.ambient[0], c[69] = this.ambient[1], c[70] = this.ambient[2], c[71] = 0, c[72] = +!!this.shadows, c[73] = 0, c[74] = 0, c[75] = 0, this.queue.writeBuffer(this.cameraBuffer, 0, c);
+		c.set(b(g, h), 16), x(s, c.subarray(32, 56)), c[56] = e[0], c[57] = e[1], c[58] = e[2], c[59] = 1, c[60] = l, c[61] = u, c[62] = d, c[63] = 0, c[64] = this.lightColor[0], c[65] = this.lightColor[1], c[66] = this.lightColor[2], c[67] = this.lightIntensity, c[68] = this.ambient[0], c[69] = this.ambient[1], c[70] = this.ambient[2], c[71] = 0, c[72] = +!!this.shadows, c[73] = 0, c[74] = 0, c[75] = 0, c[76] = o[0], c[77] = o[4], c[78] = o[8], c[79] = 0, c[80] = o[1], c[81] = o[5], c[82] = o[9], c[83] = 0, this.queue.writeBuffer(this.cameraBuffer, 0, c);
 	}
-	render(e) {
+	createVfx(e = {}) {
+		let t = new L(this.vfxHost, e);
+		return this.vfxList.push(t), t;
+	}
+	render(e, t = 1 / 60) {
 		if (!this.depthView) return 0;
-		let t = [];
-		for (let e of this.batches) e.activeCount > 0 && e.cullBind && e.renderBind && e.shadowBind && t.push(e);
-		let n = this.device.createCommandEncoder();
-		if (t.length > 0) {
-			for (let e of t) this.argsReset[0] = e.indexCount, this.queue.writeBuffer(e.argsBuffer, 0, this.argsReset);
-			let e = n.beginComputePass();
+		let n = [];
+		for (let e of this.batches) e.activeCount > 0 && e.cullBind && e.renderBind && e.shadowBind && n.push(e);
+		let r = this.device.createCommandEncoder();
+		for (let e of this.vfxList) e.simulate(r, t);
+		if (n.length > 0) {
+			for (let e of n) this.argsReset[0] = e.indexCount, this.queue.writeBuffer(e.argsBuffer, 0, this.argsReset);
+			let e = r.beginComputePass();
 			e.setPipeline(this.cullPipeline), e.setBindGroup(0, this.cameraCullBind);
-			for (let n of t) e.setBindGroup(1, n.cullBind), e.dispatchWorkgroups(Math.ceil(n.activeCount / 64));
+			for (let t of n) e.setBindGroup(1, t.cullBind), e.dispatchWorkgroups(Math.ceil(t.activeCount / 64));
 			if (e.end(), this.shadows) {
-				let e = n.beginRenderPass({
+				let e = r.beginRenderPass({
 					colorAttachments: [],
 					depthStencilAttachment: {
 						view: this.shadowView,
@@ -717,13 +1177,13 @@ fn fs(in: VOut) -> @location(0) vec4f {
 					}
 				});
 				e.setPipeline(this.shadowPipeline), e.setBindGroup(0, this.cameraShadowBind);
-				for (let n of t) e.setBindGroup(1, n.shadowBind), e.setVertexBuffer(0, n.vertexBuffer), e.setIndexBuffer(n.indexBuffer, "uint32"), e.drawIndexedIndirect(n.argsBuffer, 0);
+				for (let t of n) e.setBindGroup(1, t.shadowBind), e.setVertexBuffer(0, t.vertexBuffer), e.setIndexBuffer(t.indexBuffer, "uint32"), e.drawIndexedIndirect(t.argsBuffer, 0);
 				e.end();
 			}
 		}
-		let r = this.gpu.context.getCurrentTexture().createView(), i = n.beginRenderPass({
+		let i = this.gpu.context.getCurrentTexture().createView(), a = this.querySet !== null && !this.queryBusy, o = r.beginRenderPass({
 			colorAttachments: [{
-				view: r,
+				view: i,
 				clearValue: {
 					r: e[0],
 					g: e[1],
@@ -738,24 +1198,43 @@ fn fs(in: VOut) -> @location(0) vec4f {
 				depthClearValue: 1,
 				depthLoadOp: "clear",
 				depthStoreOp: "store"
-			}
-		}), a = 0;
-		if (t.length > 0) {
-			i.setPipeline(this.mainPipeline), i.setBindGroup(0, this.cameraRenderBind);
-			for (let e of t) i.setBindGroup(1, e.renderBind), i.setVertexBuffer(0, e.vertexBuffer), i.setIndexBuffer(e.indexBuffer, "uint32"), i.drawIndexedIndirect(e.argsBuffer, 0), a++;
+			},
+			...a ? { timestampWrites: {
+				querySet: this.querySet,
+				beginningOfPassWriteIndex: 0,
+				endOfPassWriteIndex: 1
+			} } : {}
+		}), s = 0;
+		if (n.length > 0) {
+			o.setPipeline(this.mainPipeline), o.setBindGroup(0, this.cameraRenderBind);
+			for (let e of n) o.setBindGroup(1, e.renderBind), o.setVertexBuffer(0, e.vertexBuffer), o.setIndexBuffer(e.indexBuffer, "uint32"), o.drawIndexedIndirect(e.argsBuffer, 0), s++;
 		}
-		return i.end(), this.queue.submit([n.finish()]), this.drawCalls = a, a;
+		for (let e of this.vfxList) e.draw(o) && s++;
+		o.end(), a && (r.resolveQuerySet(this.querySet, 0, 2, this.queryResolve, 0), r.copyBufferToBuffer(this.queryResolve, 0, this.queryRead, 0, 16)), this.queue.submit([r.finish()]);
+		for (let e of this.vfxList) e.afterSubmit();
+		if (a) {
+			this.queryBusy = !0;
+			let e = this.queryRead;
+			e.mapAsync(GPUMapMode.READ).then(() => {
+				let t = new BigUint64Array(e.getMappedRange()), n = Number(t[1] - t[0]) / 1e6;
+				n >= 0 && n < 1e3 && (this.gpuMs = n), e.unmap(), this.queryBusy = !1;
+			}).catch(() => {
+				this.queryBusy = !1;
+			});
+		}
+		return this.drawCalls = s, s;
 	}
 	destroy() {
+		for (let e of [...this.vfxList]) e.dispose();
 		for (let e of this.batches) e.vertexBuffer.destroy(), e.indexBuffer.destroy(), e.instanceBuffer?.destroy(), e.visibleBuffer?.destroy(), e.argsBuffer?.destroy(), e.paramsBuffer?.destroy();
-		this.batches.length = 0, this.batchMap.clear(), this.depthTexture?.destroy(), this.shadowTexture.destroy(), this.cameraBuffer.destroy(), this.white.gpu.destroy();
+		this.batches.length = 0, this.batchMap.clear(), this.depthTexture?.destroy(), this.shadowTexture.destroy(), this.cameraBuffer.destroy(), this.white.gpu.destroy(), this.querySet?.destroy(), this.queryResolve?.destroy(), this.queryRead?.destroy();
 	}
-}, M = 256;
-function N(e, t, n) {
+}, U = 256;
+function W(e, t, n) {
 	let r = n(t);
 	return r.set(e.subarray(0, Math.min(e.length, t))), r;
 }
-var P = class {
+var G = class {
 	renderer;
 	dirty = !0;
 	cap = 0;
@@ -788,7 +1267,7 @@ var P = class {
 	ws = /* @__PURE__ */ new Float32Array();
 	state = /* @__PURE__ */ new Uint8Array();
 	constructor(e) {
-		this.renderer = e, this.setCapacity(M);
+		this.renderer = e, this.setCapacity(U);
 	}
 	get count() {
 		return this.live;
@@ -925,9 +1404,9 @@ var P = class {
 		this.px[e] = 0, this.py[e] = 0, this.pz[e] = 0, this.qx[e] = 0, this.qy[e] = 0, this.qz[e] = 0, this.qw[e] = 1, this.sx[e] = 1, this.sy[e] = 1, this.sz[e] = 1, this.cr[e] = 1, this.cg[e] = 1, this.cb[e] = 1, this.ca[e] = 1, this.parent[e] = -1, this.visible[e] = 1, this.alive[e] = 0, this.batchId[e] = -1, this.slot[e] = -1;
 	}
 	setCapacity(e) {
-		this.cap = e, this.px = N(this.px, e, (e) => new Float32Array(e)), this.py = N(this.py, e, (e) => new Float32Array(e)), this.pz = N(this.pz, e, (e) => new Float32Array(e)), this.qx = N(this.qx, e, (e) => new Float32Array(e)), this.qy = N(this.qy, e, (e) => new Float32Array(e)), this.qz = N(this.qz, e, (e) => new Float32Array(e)), this.qw = N(this.qw, e, (e) => new Float32Array(e)), this.sx = N(this.sx, e, (e) => new Float32Array(e)), this.sy = N(this.sy, e, (e) => new Float32Array(e)), this.sz = N(this.sz, e, (e) => new Float32Array(e)), this.cr = N(this.cr, e, (e) => new Float32Array(e)), this.cg = N(this.cg, e, (e) => new Float32Array(e)), this.cb = N(this.cb, e, (e) => new Float32Array(e)), this.ca = N(this.ca, e, (e) => new Float32Array(e)), this.parent = N(this.parent, e, (e) => new Int32Array(e)), this.visible = N(this.visible, e, (e) => new Uint8Array(e)), this.alive = N(this.alive, e, (e) => new Uint8Array(e)), this.batchId = N(this.batchId, e, (e) => new Int32Array(e)), this.slot = N(this.slot, e, (e) => new Int32Array(e)), this.wx = N(this.wx, e, (e) => new Float32Array(e)), this.wy = N(this.wy, e, (e) => new Float32Array(e)), this.wz = N(this.wz, e, (e) => new Float32Array(e)), this.wq = N(this.wq, e * 4, (e) => new Float32Array(e)), this.ws = N(this.ws, e * 3, (e) => new Float32Array(e)), this.state = N(this.state, e, (e) => new Uint8Array(e));
+		this.cap = e, this.px = W(this.px, e, (e) => new Float32Array(e)), this.py = W(this.py, e, (e) => new Float32Array(e)), this.pz = W(this.pz, e, (e) => new Float32Array(e)), this.qx = W(this.qx, e, (e) => new Float32Array(e)), this.qy = W(this.qy, e, (e) => new Float32Array(e)), this.qz = W(this.qz, e, (e) => new Float32Array(e)), this.qw = W(this.qw, e, (e) => new Float32Array(e)), this.sx = W(this.sx, e, (e) => new Float32Array(e)), this.sy = W(this.sy, e, (e) => new Float32Array(e)), this.sz = W(this.sz, e, (e) => new Float32Array(e)), this.cr = W(this.cr, e, (e) => new Float32Array(e)), this.cg = W(this.cg, e, (e) => new Float32Array(e)), this.cb = W(this.cb, e, (e) => new Float32Array(e)), this.ca = W(this.ca, e, (e) => new Float32Array(e)), this.parent = W(this.parent, e, (e) => new Int32Array(e)), this.visible = W(this.visible, e, (e) => new Uint8Array(e)), this.alive = W(this.alive, e, (e) => new Uint8Array(e)), this.batchId = W(this.batchId, e, (e) => new Int32Array(e)), this.slot = W(this.slot, e, (e) => new Int32Array(e)), this.wx = W(this.wx, e, (e) => new Float32Array(e)), this.wy = W(this.wy, e, (e) => new Float32Array(e)), this.wz = W(this.wz, e, (e) => new Float32Array(e)), this.wq = W(this.wq, e * 4, (e) => new Float32Array(e)), this.ws = W(this.ws, e * 3, (e) => new Float32Array(e)), this.state = W(this.state, e, (e) => new Uint8Array(e));
 	}
-}, F = class {
+}, K = class {
 	world;
 	rig;
 	constructor(e) {
@@ -1031,11 +1510,11 @@ var P = class {
 			]
 		};
 	}
-}, I = .15, L = 56;
-function R(e) {
-	return Math.abs(e) < I ? 0 : (e - Math.sign(e) * I) / .85;
+}, q = .15, J = 56;
+function Y(e) {
+	return Math.abs(e) < q ? 0 : (e - Math.sign(e) * q) / .85;
 }
-var z = class {
+var X = class {
 	move = {
 		x: 0,
 		y: 0
@@ -1111,7 +1590,7 @@ var z = class {
 			t.pointerType === "touch" ? r < e.getBoundingClientRect().width * .45 ? (this.touchJoyId = t.pointerId, this.joyOx = r, this.joyOy = i) : (this.touchLookId = t.pointerId, this.lookX = r, this.lookY = i) : (this.mouseDown = !0, this.pointer.down = !0, this.pointer.pressed = !0);
 		}), t(e, "pointermove", (e) => {
 			let [t, r] = n(e);
-			this.pointer.x = t, this.pointer.y = r, e.pointerType === "touch" ? e.pointerId === this.touchJoyId ? (this.joy.x = f((t - this.joyOx) / L, -1, 1), this.joy.y = f(-(r - this.joyOy) / L, -1, 1)) : e.pointerId === this.touchLookId && (this.lookAccum.x += (t - this.lookX) * 1.4, this.lookAccum.y += (r - this.lookY) * 1.4, this.lookX = t, this.lookY = r) : this.mouseDown && (this.lookAccum.x += e.movementX, this.lookAccum.y += e.movementY);
+			this.pointer.x = t, this.pointer.y = r, e.pointerType === "touch" ? e.pointerId === this.touchJoyId ? (this.joy.x = f((t - this.joyOx) / J, -1, 1), this.joy.y = f(-(r - this.joyOy) / J, -1, 1)) : e.pointerId === this.touchLookId && (this.lookAccum.x += (t - this.lookX) * 1.4, this.lookAccum.y += (r - this.lookY) * 1.4, this.lookX = t, this.lookY = r) : this.mouseDown && (this.lookAccum.x += e.movementX, this.lookAccum.y += e.movementY);
 		});
 		let r = (e) => {
 			e.pointerType === "touch" ? e.pointerId === this.touchJoyId ? (this.touchJoyId = -1, this.joy.x = 0, this.joy.y = 0) : e.pointerId === this.touchLookId && (this.touchLookId = -1) : (this.mouseDown = !1, this.pointer.down = !1);
@@ -1131,7 +1610,7 @@ var z = class {
 	}
 	update(e) {
 		let t = typeof navigator < "u" && navigator.getGamepads ? navigator.getGamepads() : [], n = t ? Array.from(t).find((e) => e && e.connected) : void 0;
-		n ? (this.gamepad.connected = !0, this.gamepad.x = R(n.axes[0] ?? 0), this.gamepad.y = -R(n.axes[1] ?? 0), this.gamepad.lookX = R(n.axes[2] ?? 0), this.gamepad.lookY = R(n.axes[3] ?? 0), this.gamepad.a = !!n.buttons[0]?.pressed, this.gamepad.b = !!n.buttons[1]?.pressed) : (this.gamepad.connected = !1, this.gamepad.x = this.gamepad.y = 0, this.gamepad.lookX = this.gamepad.lookY = 0, this.gamepad.a = this.gamepad.b = !1);
+		n ? (this.gamepad.connected = !0, this.gamepad.x = Y(n.axes[0] ?? 0), this.gamepad.y = -Y(n.axes[1] ?? 0), this.gamepad.lookX = Y(n.axes[2] ?? 0), this.gamepad.lookY = Y(n.axes[3] ?? 0), this.gamepad.a = !!n.buttons[0]?.pressed, this.gamepad.b = !!n.buttons[1]?.pressed) : (this.gamepad.connected = !1, this.gamepad.x = this.gamepad.y = 0, this.gamepad.lookX = this.gamepad.lookY = 0, this.gamepad.a = this.gamepad.b = !1);
 		let r = (this.down("KeyD") || this.down("ArrowRight") ? 1 : 0) - (this.down("KeyA") || this.down("ArrowLeft") ? 1 : 0), i = (this.down("KeyW") || this.down("ArrowUp") ? 1 : 0) - (this.down("KeyS") || this.down("ArrowDown") ? 1 : 0);
 		this.move.x = f(r + this.joy.x + this.gamepad.x, -1, 1), this.move.y = f(i + this.joy.y + this.gamepad.y, -1, 1), this.look.x = this.lookAccum.x + this.gamepad.lookX * e * 700, this.look.y = this.lookAccum.y + this.gamepad.lookY * e * 700, this.wheel = this.wheelAccum;
 	}
@@ -1142,14 +1621,18 @@ var z = class {
 		for (let e of this.cleanup) e();
 		this.cleanup = [];
 	}
-}, B = class {
+}, Z = class {
 	fps = 0;
 	frameMs = 0;
 	objects = 0;
 	drawCalls = 0;
+	particles = 0;
+	gpuMs = 0;
 	el = null;
 	frames = 0;
 	acc = 0;
+	gpuAcc = 0;
+	gpuN = 0;
 	visible = !1;
 	get shown() {
 		return this.visible;
@@ -1167,13 +1650,16 @@ var z = class {
 	toggle() {
 		this.visible ? this.hide() : this.show();
 	}
-	tick(e, t, n) {
-		this.frames++, this.acc += e, this.acc < .5 || (this.fps = this.frames / this.acc, this.frameMs = this.acc / this.frames * 1e3, this.objects = t, this.drawCalls = n, this.frames = 0, this.acc = 0, this.el && (this.el.textContent = `${this.fps.toFixed(0)} FPS · ${this.frameMs.toFixed(1)} ms · ${this.objects} objects · ${this.drawCalls} draw calls`));
+	tick(e, t, n, r = 0, i = 0) {
+		if (this.frames++, this.acc += e, i > 0 && (this.gpuAcc += i, this.gpuN++), !(this.acc < .5) && (this.fps = this.frames / this.acc, this.frameMs = this.acc / this.frames * 1e3, this.objects = t, this.drawCalls = n, this.particles = r, this.gpuMs = this.gpuN > 0 ? this.gpuAcc / this.gpuN : 0, this.frames = 0, this.acc = 0, this.gpuAcc = 0, this.gpuN = 0, this.el)) {
+			let e = `${this.fps.toFixed(0)} FPS · ${this.frameMs.toFixed(1)} ms · ${this.objects} objects · ${this.drawCalls} draw calls`;
+			this.particles > 0 && (e += ` · ${this.particles} particles`), this.gpuMs > 0 && (e += ` · GPU ${this.gpuMs.toFixed(1)} ms`), this.el.textContent = e;
+		}
 	}
 	dispose() {
 		this.el?.remove(), this.el = null, this.visible = !1;
 	}
-}, V = class {
+}, Q = class {
 	update;
 	render;
 	step;
@@ -1202,7 +1688,7 @@ var z = class {
 		for (; this.acc >= this.step && n < 8;) this.update(this.step), this.acc -= this.step, n++;
 		n === 8 && (this.acc = 0), this.render(t);
 	};
-}, H = class {
+}, $ = class {
 	canvas;
 	world;
 	renderer;
@@ -1228,7 +1714,7 @@ var z = class {
 	lastAttrH = 0;
 	cssLocked = !1;
 	constructor(e, t, n = {}, r = !1) {
-		this.canvas = t, this.ownsCanvas = r, this.renderer = new j(e), this.world = new P(this.renderer), this.cameras = new F(this.world), n.fov !== void 0 && (this.cameras.rig.fov = n.fov), n.background !== void 0 && this.background(n.background), this.input = new z(t), this.stats = new B(), this.pixelRatio = n.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2), this.loop = new V((e) => this.update(e), (e) => this.frame(e), n.fixedStep ?? 1 / 60);
+		this.canvas = t, this.ownsCanvas = r, this.renderer = new H(e), this.world = new G(this.renderer), this.cameras = new K(this.world), n.fov !== void 0 && (this.cameras.rig.fov = n.fov), n.background !== void 0 && this.background(n.background), this.input = new X(t), this.stats = new Z(), this.pixelRatio = n.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2), this.loop = new Q((e) => this.update(e), (e) => this.frame(e), n.fixedStep ?? 1 / 60);
 	}
 	get isRunning() {
 		return this.loop.isRunning;
@@ -1251,6 +1737,9 @@ var z = class {
 	loadTexture(e) {
 		return this.renderer.loadTexture(e);
 	}
+	vfx(e = {}) {
+		return this.renderer.createVfx(e);
+	}
 	loadModel(e) {
 		let t = this.modelCache.get(e);
 		return t || (t = s(e).then((t) => a(t, `gltf:${e}`, (e) => this.renderer.createTexture(e))), this.modelCache.set(e, t)), t;
@@ -1272,7 +1761,10 @@ var z = class {
 	frame(e) {
 		this.resize(), this.world.sync();
 		let t = this.cameras.update();
-		this.renderer.writeCamera(t.eye, t.focus, t.fov * Math.PI / 180, t.near, t.far), this.renderer.render(this.clear), this.stats.tick(e, this.world.count, this.renderer.drawCalls);
+		this.renderer.writeCamera(t.eye, t.focus, t.fov * Math.PI / 180, t.near, t.far), this.renderer.render(this.clear, e);
+		let n = 0;
+		for (let e of this.renderer.vfxList) n += e.live;
+		this.stats.tick(e, this.world.count, this.renderer.drawCalls, n, this.renderer.gpuMs);
 	}
 	resize() {
 		let e = this.canvas.getBoundingClientRect(), t = e.width, n = e.height;
@@ -1281,7 +1773,7 @@ var z = class {
 		(this.canvas.width !== i || this.canvas.height !== a) && (this.canvas.width = i, this.canvas.height = a), this.lastAttrW = i, this.lastAttrH = a, this.renderer.resize(i, a);
 	}
 };
-async function U(e = {}) {
+async function ee(e = {}) {
 	let t, n = !1;
 	if (e.canvas instanceof HTMLCanvasElement) t = e.canvas;
 	else if (typeof e.canvas == "string") {
@@ -1289,8 +1781,8 @@ async function U(e = {}) {
 		if (!(n instanceof HTMLCanvasElement)) throw Error(`Canvas not found: ${e.canvas}`);
 		t = n;
 	} else t = document.createElement("canvas"), t.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;display:block;", document.body.appendChild(t), n = !0;
-	return new H(await u(t), t, e, n);
+	return new $(await u(t), t, e, n);
 }
-export { F as Cameras, n as Cube, H as Game, e as Plane, i as Sphere, c as WebGPUUnsupportedError, P as World, f as clamp, U as createGame, o as createMesh, x as frustumPlanes, l as hasWebGPU, s as loadGLTF, y as mat4LookAt, b as mat4Multiply, v as mat4Ortho, _ as mat4Perspective, r as parseGLTF, m as quatFromEuler, p as quatMul, h as quatRotate, d as showErrorScreen, a as toModel };
+export { K as Cameras, n as Cube, $ as Game, e as Plane, i as Sphere, L as Vfx, c as WebGPUUnsupportedError, G as World, f as clamp, ee as createGame, o as createMesh, x as frustumPlanes, l as hasWebGPU, s as loadGLTF, y as mat4LookAt, b as mat4Multiply, v as mat4Ortho, _ as mat4Perspective, r as parseGLTF, m as quatFromEuler, p as quatMul, h as quatRotate, d as showErrorScreen, a as toModel };
 
 //# sourceMappingURL=index.js.map

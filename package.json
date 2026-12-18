@@ -48,6 +48,7 @@
     "check:size": "node scripts/check-size.mjs",
     "test": "node --test \"tests/*.test.mjs\"",
     "bench": "node bench/run.mjs",
+    "bench:vfx": "node bench/vfx.mjs",
     "bench:size": "node bench/size.mjs",
     "bench:lines": "node bench/lines.mjs",
     "prepare": "npm run build",

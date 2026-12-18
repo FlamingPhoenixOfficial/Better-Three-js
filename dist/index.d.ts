@@ -7,5 +7,6 @@ export { World, type Entity, type SpawnOptions, type Spawnable } from './core/wo
 export type { Stick, PointerState, GamepadState } from './core/input';
 export type { LightOptions } from './render/renderer';
 export type { Stats } from './core/stats';
+export { Vfx, type VfxOptions, type VfxBlend } from './render/vfx';
 export { loadGLTF, parseGLTF, toModel, type ParsedGLTF } from './gltf';
 export { clamp, quatMul, quatFromEuler, quatRotate, mat4Perspective, mat4Ortho, mat4LookAt, mat4Multiply, frustumPlanes, } from './core/math';

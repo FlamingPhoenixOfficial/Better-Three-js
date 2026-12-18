@@ -1,13 +1,18 @@
-// Small on-screen stats overlay: frame rate, frame time, object count, draw calls.
+// Small on-screen stats overlay: frame rate, frame time, object count, draw calls,
+// live particles and GPU pass time (when the device supports timestamps).
 
 export class Stats {
   fps = 0;
   frameMs = 0;
   objects = 0;
   drawCalls = 0;
+  particles = 0;
+  gpuMs = 0;
   private el: HTMLDivElement | null = null;
   private frames = 0;
   private acc = 0;
+  private gpuAcc = 0;
+  private gpuN = 0;
   private visible = false;
 
   get shown(): boolean {
@@ -42,19 +47,29 @@ export class Stats {
     else this.show();
   }
 
-  tick(frameDt: number, objects: number, drawCalls: number): void {
+  tick(frameDt: number, objects: number, drawCalls: number, particles = 0, gpuMs = 0): void {
     this.frames++;
     this.acc += frameDt;
+    if (gpuMs > 0) {
+      this.gpuAcc += gpuMs;
+      this.gpuN++;
+    }
     if (this.acc < 0.5) return;
     this.fps = this.frames / this.acc;
     this.frameMs = (this.acc / this.frames) * 1000;
     this.objects = objects;
     this.drawCalls = drawCalls;
+    this.particles = particles;
+    this.gpuMs = this.gpuN > 0 ? this.gpuAcc / this.gpuN : 0;
     this.frames = 0;
     this.acc = 0;
+    this.gpuAcc = 0;
+    this.gpuN = 0;
     if (this.el) {
-      this.el.textContent =
-        `${this.fps.toFixed(0)} FPS · ${this.frameMs.toFixed(1)} ms · ${this.objects} objects · ${this.drawCalls} draw calls`;
+      let text = `${this.fps.toFixed(0)} FPS · ${this.frameMs.toFixed(1)} ms · ${this.objects} objects · ${this.drawCalls} draw calls`;
+      if (this.particles > 0) text += ` · ${this.particles} particles`;
+      if (this.gpuMs > 0) text += ` · GPU ${this.gpuMs.toFixed(1)} ms`;
+      this.el.textContent = text;
     }
   }
 

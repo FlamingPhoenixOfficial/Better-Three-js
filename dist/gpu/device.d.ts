@@ -6,6 +6,8 @@ export interface GPU {
     readonly context: GPUCanvasContext;
     readonly format: GPUTextureFormat;
     readonly canvas: HTMLCanvasElement;
+    /** True when the device can time GPU passes (timestamp-query). */
+    readonly timestamps: boolean;
 }
 export declare function hasWebGPU(): boolean;
 export declare function initGPU(canvas: HTMLCanvasElement): Promise<GPU>;

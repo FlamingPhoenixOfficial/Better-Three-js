@@ -1,5 +1,6 @@
 import { type MeshDef } from '../meshes';
 import { type Vec3 } from '../core/math';
+import { Vfx, type VfxOptions } from './vfx';
 import type { Texture } from '../types';
 import type { GPU } from '../gpu/device';
 export declare const INSTANCE_FLOATS = 16;
@@ -38,7 +39,10 @@ export declare class Renderer {
     readonly device: GPUDevice;
     readonly batches: Batch[];
     readonly white: Texture;
+    readonly vfxList: Vfx[];
     drawCalls: number;
+    /** GPU time of the main render pass in ms (last sample). 0 when not timed. */
+    gpuMs: number;
     lightDir: Vec3;
     lightColor: [number, number, number];
     lightIntensity: number;
@@ -50,6 +54,13 @@ export declare class Renderer {
     private readonly cullPipeline;
     private readonly mainPipeline;
     private readonly shadowPipeline;
+    private readonly vfxSimPipeline;
+    private readonly vfxPipelines;
+    private readonly vfxHost;
+    private readonly querySet;
+    private readonly queryResolve;
+    private readonly queryRead;
+    private queryBusy;
     private readonly cameraBuffer;
     private readonly cameraData;
     private readonly cameraCullBind;
@@ -87,7 +98,9 @@ export declare class Renderer {
     uploadBatch(batch: Batch, count: number): void;
     /** Write camera, frustum and light data for this frame. */
     writeCamera(eye: Vec3, target: Vec3, fovY: number, near: number, far: number): void;
+    /** Add a GPU particle emitter to the scene. */
+    createVfx(options?: VfxOptions): Vfx;
     /** Run culling, the shadow pass and the main pass, then submit. Returns the draw call count. */
-    render(clear: [number, number, number, number]): number;
+    render(clear: [number, number, number, number], dt?: number): number;
     destroy(): void;
 }

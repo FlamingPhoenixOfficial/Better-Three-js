@@ -64,6 +64,7 @@ game.start();
 - **WebGPU only.** No WebGL layer. Shaders in WGSL.
 - **Data-oriented core.** Entities live in flat typed arrays.
 - **GPU-driven drawing.** A compute shader culls instances on the card, then indirect draws run.
+- **GPU particles (VFX).** `game.vfx()` adds an emitter: a compute shader moves and recycles particles on the card, then one indirect draw paints soft additive or alpha-blended sprites. Up to millions of particles per emitter, set by `max`.
 - **Built-in cameras.** Third-person follow and top-down orbit.
 - **Input.** Keyboard, mouse, touch stick, gamepad.
 - **glTF loader.** `.gltf` and `.glb` models.
@@ -83,7 +84,7 @@ import { parseGLTF, loadGLTF, toModel } from 'better-three-js/gltf';
 ## Docs and demos
 
 - Docs site and live playground: https://flamingphoenixofficial.github.io/Better-Three-js/
-- The playground runs the library from source: spinning cube, textured cube, glTF model, 50,000 instanced cubes, and a small top-down game.
+- The playground runs the library from source: spinning cube, textured cube, glTF model, 50,000 instanced cubes, VFX particles, and a small top-down game.
 - Benchmark numbers and method: [BENCHMARKS.md](./BENCHMARKS.md)
 
 ## Limits in 0.1
@@ -91,6 +92,7 @@ import { parseGLTF, loadGLTF, toModel } from 'better-three-js/gltf';
 - Needs a browser with WebGPU. There is no WebGL fallback.
 - glTF files are merged into one mesh with the first material's color and texture.
   Metallic-roughness maps, skinning and animation are not read yet.
+- VFX particles are not depth-sorted. Additive blending is the default; use `blend: 'alpha'` for smoke and dust.
 - Not in 0.1: 2D engine, visual editor, full physics, networking, publishing to npmjs.com or GitHub Packages.
 
 ## Develop
@@ -103,6 +105,7 @@ npm run build          # dist/ (ES modules + .d.ts)
 npm run check:size     # fails if the core passes 30 KB gzip
 npm test               # tests of the built files
 npm run bench          # 50,000-cube speed test vs three.js (needs Chrome)
+npm run bench:vfx      # VFX particle tests with live FPS and stats (needs Chrome)
 npm run bench:size     # small-app bundle size vs three.js
 npm run bench:lines    # top-down sample line count vs a three.js version
 npm run build:site     # site/dist

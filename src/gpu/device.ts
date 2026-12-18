@@ -12,6 +12,8 @@ export interface GPU {
   readonly context: GPUCanvasContext;
   readonly format: GPUTextureFormat;
   readonly canvas: HTMLCanvasElement;
+  /** True when the device can time GPU passes (timestamp-query). */
+  readonly timestamps: boolean;
 }
 
 export function hasWebGPU(): boolean {
@@ -28,14 +30,17 @@ export async function initGPU(canvas: HTMLCanvasElement): Promise<GPU> {
   if (!adapter) {
     throw new WebGPUUnsupportedError('WebGPU is present, but this device has no usable graphics adapter.');
   }
-  const device = await adapter.requestDevice();
+  const timestamps = adapter.features.has('timestamp-query');
+  const device = await adapter.requestDevice(
+    timestamps ? { requiredFeatures: ['timestamp-query'] } : {},
+  );
   const context = canvas.getContext('webgpu');
   if (!context) {
     throw new WebGPUUnsupportedError('Could not get a WebGPU context from the canvas.');
   }
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: 'opaque' });
-  return { device, context, format, canvas };
+  return { device, context, format, canvas, timestamps };
 }
 
 /** Show a full-size message over the canvas when WebGPU cannot start. */

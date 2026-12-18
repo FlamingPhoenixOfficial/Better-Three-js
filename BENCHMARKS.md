@@ -1,15 +1,16 @@
 # Benchmarks and targets
 
 Measured on one laptop: Intel Iris(R) Xe Graphics (Gen-12LP, built-in GPU), Windows, Chrome headless
-on the real GPU (not SwiftShader), 1264 x 709 viewport, 17 Dec 2026.
+on the real GPU (not SwiftShader), 1264 x 709 viewport, 17-18 Dec 2026.
 Run `npm run bench` (needs Chrome; set `CHROME_PATH` if Chrome is not found),
-`npm run bench:size` and `npm run bench:lines` to repeat these numbers.
+`npm run bench:vfx`, `npm run bench:size` and `npm run bench:lines` to repeat these numbers.
 
 | Target | Result | Status |
 | --- | --- | --- |
-| Smaller core: small game under 30 KB gzip | 13.17 KB gzip (three.js: 125.70 KB, 0.10x) | Met |
+| Smaller core: small game under 30 KB gzip | 16.73 KB gzip (three.js: 125.70 KB, 0.13x) | Met |
 | Easier API: sample game at most half the lines of three.js | 63 lines vs 191 lines (0.33x) | Met |
 | Faster with many objects: 50,000 instanced cubes, 60 FPS on a mid-range laptop | 301 FPS (3.34 ms/frame) vs three.js 442 FPS (2.27 ms/frame) | 60 FPS met; three.js is faster in this scene |
+| VFX capacity: 1,000,000 additive particles at 60 FPS on a mid-range laptop | 94.4 FPS average at 1,000,000; 60.9 FPS average at 2,000,000 (3 runs) | Met |
 
 ## 50,000 instanced cubes
 
@@ -42,11 +43,12 @@ library: Vite production build, minified, gzip level 9.
 
 | Build | Raw | Gzip |
 | --- | --- | --- |
-| Better-Three-js (core entry, no extra modules) | 38.1 KB | 13.17 KB |
+| Better-Three-js (core entry, no extra modules) | 50.9 KB | 16.73 KB |
 | three.js | 516.4 KB | 125.70 KB |
 
-The library's own budget check (`npm run check:size`) reports `dist/index.js` at 12.03 KB gzip
-(budget 30 KB).
+The VFX code lives in the core entry because `Game.vfx()` calls it, so the small-app bundle grew
+from 13.17 KB to 16.73 KB gzip. The library's own budget check (`npm run check:size`) reports
+`dist/index.js` at 15.80 KB gzip (budget 30 KB).
 
 ## Lines of code
 
@@ -57,3 +59,56 @@ arrow keys, gamepad stick, touch joystick on the left half, pickup tone on Web A
 in localStorage, HUD, and a follow camera. Both pages were built and opened in Chrome with no
 errors, and screenshots show the same scene. The b3 version also gets shadows from the default
 light; the three.js version has none.
+
+## VFX particles
+
+`npm run bench:vfx` builds `bench/vfx.html` and runs 11 VFX scenarios in headless Chrome on the
+real GPU with uncapped frame rate. Open the page in a normal browser to watch a scenario with a
+live panel: FPS, frame time, 1% low, GPU pass time, live particles, draw calls, objects,
+resolution and adapter. The tests are:
+
+- **Spark fountain**: 25,000 additive sparks from one emitter, three cubes, orbiting camera.
+- **Fireworks (12 emitters)**: 12 emitters x 8,000 capacity (96,000 max); a burst of 8,000 fires
+every 0.22 s at a random spot and color.
+- **Smoke (alpha blend)**: 40,000 large alpha-blended puffs (heavy overdraw).
+- **Battle scene (mixed)**: 287 shadowed cubes + 3 emitters (90,000 particles) + orbiting camera.
+- **Scale runs** (`10k` ... `2m`): one saturated additive emitter with N sparks in a sphere
+(radius 10), orbiting top-down camera. Two draw calls in total (ground + emitter).
+
+The runner uses 2.5 s warmup and 5 s measure per test. Three runs per scenario (one separate run,
+then two with `RUNS=2`):
+
+| Scenario | Live particles at end (3 runs) | Run 1 | Run 2 | Run 3 | Average | GPU pass avg |
+| --- | --- | --- | --- | --- | --- | --- |
+| Spark fountain | 24,955-25,000 / 25,000 | 563.1 | 778.1 | 468.6 | 603.3 FPS | 0.71 ms |
+| Fireworks (12 emitters) | 25,365-46,236 / 96,000 | 365.1 | 411.0 | 409.5 | 395.2 FPS | 0.93 ms |
+| Smoke (alpha blend) | 39,889-39,991 / 40,000 | 191.4 | 191.5 | 109.5 | 164.1 FPS | 3.95 ms |
+| Battle scene (mixed) | 89,726-89,956 / 90,000 | 250.5 | 333.4 | 314.2 | 299.4 FPS | 1.39 ms |
+| 10,000 particles | 9,928-9,992 / 10,000 | 643.9 | 386.1 | 356.1 | 462.0 FPS | 0.44 ms |
+| 50,000 particles | 49,835-49,992 / 50,000 | 599.4 | 375.0 | 797.8 | 590.7 FPS | 0.49 ms |
+| 100,000 particles | 99,793-100,000 / 100,000 | 515.9 | 524.7 | 446.7 | 495.8 FPS | 0.83 ms |
+| 250,000 particles | 249,765-249,982 / 250,000 | 375.7 | 259.3 | 166.8 | 267.3 FPS | 2.23 ms |
+| 500,000 particles | 488,867-500,000 / 500,000 | 211.6 | 151.0 | 165.9 | 176.2 FPS | 2.67 ms |
+| 1,000,000 particles | 998,992-1,000,000 / 1,000,000 | 108.6 | 84.7 | 89.8 | 94.4 FPS | 6.46 ms |
+| 2,000,000 particles | 1,994,159-2,000,000 / 2,000,000 | 73.1 | 53.0 | 56.7 | 60.9 FPS | 6.83 ms |
+
+How the numbers are made:
+
+- **FPS** counts completed frames. Each frame submits GPU work, and a frame counts when
+`GPUQueue.onSubmittedWorkDone()` resolves during the 5 s window. The runner also prints the
+`requestAnimationFrame` tick rate, because rAF can run ahead of the GPU when the queue is deep
+(in the smoke run it read 224 FPS while completed frames were 192 FPS).
+- **1% low** is the 99th percentile of the time between completed frames. It was unstable
+across runs (2,000,000 particles: 5.2-26.5 FPS), so the table leaves it out.
+- **GPU pass** is the main render pass timed with WebGPU timestamp queries (the adapter supports
+`timestamp-query`). The particle simulation compute pass runs before it, so frame time can be
+higher than GPU pass time (2,000,000 particles: 16.7 ms frame vs 6.8 ms GPU pass).
+- **Live particles** are read back from the GPU indirect draw arguments after the queue drains.
+Fireworks hold fewer than 96,000 because bursts fire at different times.
+
+On this laptop, 2,000,000 additive particles averaged 60.9 FPS (just around the 60 FPS target) and
+1,000,000 averaged 94.4 FPS. A full scene with 287 shadowed cubes and 90,000 particles averaged
+299.4 FPS. The largest visual load is the alpha-blended smoke: 40,000 large puffs at 164.1 FPS,
+because fill rate (overdraw), not particle count, sets the cost there. Run-to-run spread was large
+(10,000 particles: 356-644 FPS; 2,000,000: 53-73 FPS), likely from GPU clock changes and headless
+scheduling, so treat these as a spot check. All 11 scenarios were also checked by screenshot.

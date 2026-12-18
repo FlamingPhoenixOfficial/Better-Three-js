@@ -25,6 +25,7 @@
       <button class="tab" data-demo="textured">Textured</button>
       <button class="tab" data-demo="model">glTF model</button>
       <button class="tab" data-demo="bench">50,000 cubes</button>
+      <button class="tab" data-demo="vfx">VFX particles</button>
       <button class="tab" data-demo="game">Top-down game</button>
     </div>
     <div class="viewport" id="stage">
@@ -69,6 +70,7 @@ game.start();</code></pre>
       <li><strong>WebGPU only.</strong> No WebGL layer. Shaders in WGSL.</li>
       <li><strong>Data-oriented core.</strong> Entities live in flat typed arrays.</li>
       <li><strong>GPU-driven drawing.</strong> A compute shader culls instances, then the card draws with indirect calls.</li>
+      <li><strong>GPU particles (VFX).</strong> A compute shader moves and recycles particles on the card. Each emitter draws soft additive or alpha-blended sprites in one indirect call.</li>
       <li><strong>Built-in cameras.</strong> Third-person follow and top-down orbit.</li>
       <li><strong>Input.</strong> Keys, mouse, touch stick, gamepad.</li>
       <li><strong>glTF loader.</strong> Load .gltf and .glb models.</li>
@@ -88,6 +90,7 @@ game.start();</code></pre>
       <tr><td><code>game.cameras.topDown(target, options)</code></td><td>Angled top-down camera that can follow an entity.</td></tr>
       <tr><td><code>game.cameras.thirdPerson(target, options)</code></td><td>Follow camera. Change <code>rig.yaw</code> and <code>rig.pitch</code> to orbit.</td></tr>
       <tr><td><code>game.light(options)</code></td><td>Direction, color, intensity, ambient light and shadows.</td></tr>
+      <tr><td><code>game.vfx(options)</code></td><td>Adds a GPU particle emitter. Options: <code>max</code>, <code>at</code>, <code>spread</code>, <code>velocity</code>, <code>speed</code>, <code>gravity</code>, <code>drag</code>, <code>life</code>, <code>size</code>, <code>color</code>, <code>colorEnd</code>, <code>rate</code>, <code>blend</code>, <code>intensity</code>. The emitter has <code>set()</code>, <code>burst()</code>, <code>clear()</code>, <code>prewarm()</code> and <code>dispose()</code>.</td></tr>
       <tr><td><code>game.input</code></td><td><code>move</code>, <code>look</code>, <code>down(code)</code>, <code>pressed(code)</code>, <code>gamepad</code>.</td></tr>
       <tr><td><code>game.onUpdate(fn)</code></td><td>Runs game logic at the fixed step (default 1/60 s).</td></tr>
       <tr><td><code>game.start()</code> / <code>stop()</code> / <code>dispose()</code></td><td>Control the game loop.</td></tr>
@@ -107,6 +110,7 @@ import { parseGLTF, loadGLTF } from 'better-three-js/gltf';</code></pre>
     <ul>
       <li>Needs a browser with WebGPU. There is no WebGL fallback.</li>
       <li>glTF files are merged into one mesh with the first material's color and texture. Metallic-roughness maps, skinning and animation are not read yet.</li>
+      <li>VFX particles are not depth-sorted. Additive blending is the default; use <code>blend: 'alpha'</code> for smoke and dust.</li>
       <li>Not in 0.1: 2D engine, visual editor, full physics, networking.</li>
     </ul>
   </section>

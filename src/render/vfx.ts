@@ -1,0 +1,323 @@
+// GPU-driven particle emitters (VFX).
+// A compute shader simulates every particle and builds a visible list, then one
+// indirect draw call paints soft billboard sprites (additive or alpha blend).
+
+import { toRgba } from '../core/color';
+import type { Vec3 } from '../core/math';
+import type { Color } from '../types';
+
+export type VfxBlend = 'add' | 'alpha';
+
+export interface VfxOptions {
+  /** Max particles in this emitter's buffer. Default 10000. */
+  max?: number;
+  /** Spawn origin. Default [0, 0, 0]. */
+  at?: Vec3;
+  /** Radius of the sphere particles spawn inside. Default 0. */
+  spread?: number;
+  /** Base velocity in units/s. Default [0, 0, 0]. */
+  velocity?: Vec3;
+  /** Random speed added in a random direction, in units/s. Default 0. */
+  speed?: number;
+  /** Acceleration in units/s^2. Default [0, 0, 0]. */
+  gravity?: Vec3;
+  /** Velocity decay per second. 0 = none. Default 0. */
+  drag?: number;
+  /** Lifetime in seconds: one value or [min, max]. Default [0.5, 1.2]. */
+  life?: number | [number, number];
+  /** World size: one value or [start, end]. Default [0.3, 0]. */
+  size?: number | [number, number];
+  /** Start color. Default 0xffffff. */
+  color?: Color;
+  /** End color. Default transparent black. */
+  colorEnd?: Color;
+  /** Particles per second. Default: fills all slots over one average lifetime. */
+  rate?: number;
+  /** 'add' (light, default) or 'alpha' (smoke, dust, fog). */
+  blend?: VfxBlend;
+  /** Brightness multiplier. Default 1. */
+  intensity?: number;
+  /** Emit while true. Existing particles still move and fade. Default true. */
+  active?: boolean;
+  /** Seconds simulated before the first frame. Default 0. */
+  prewarm?: number;
+}
+
+/** What a Vfx needs from the renderer. Use game.vfx() instead of building this by hand. */
+export interface VfxHost {
+  readonly device: GPUDevice;
+  readonly simLayout: GPUBindGroupLayout;
+  readonly emitterLayout: GPUBindGroupLayout;
+  readonly cameraBind: GPUBindGroup;
+  readonly simPipeline: GPUComputePipeline;
+  readonly pipelines: Record<VfxBlend, GPURenderPipeline>;
+  readonly remove: (vfx: Vfx) => void;
+}
+
+const PARTICLE_FLOATS = 12;
+const PARTICLE_BYTES = PARTICLE_FLOATS * 4;
+const UNIFORM_BYTES = 128;
+const WORKGROUP = 64;
+const ZERO_U32 = new Uint32Array(1);
+const ARGS_RESET = new Uint32Array([6, 0, 0, 0]);
+
+export class Vfx {
+  /** Particle capacity of this emitter. */
+  readonly max: number;
+  /** Live particles on the GPU. Updates a few frames after they change. */
+  live = 0;
+  blend: VfxBlend = 'add';
+  /** When true, the emitter spawns new particles at `rate`. */
+  active = true;
+  /** Particles per second. */
+  rate = 0;
+  intensity = 1;
+
+  private at: Vec3 = [0, 0, 0];
+  private spread = 0;
+  private velocity: Vec3 = [0, 0, 0];
+  private speed = 0;
+  private gravity: Vec3 = [0, 0, 0];
+  private drag = 0;
+  private lifeMin = 0.5;
+  private lifeMax = 1.2;
+  private sizeStart = 0.3;
+  private sizeEnd = 0;
+  private colorA: [number, number, number, number] = [1, 1, 1, 1];
+  private colorB: [number, number, number, number] = [0, 0, 0, 0];
+  private autoRate = true;
+  private pending = 0;
+  private time = 0;
+  private frame = 0;
+  private disposed = false;
+
+  private readonly device: GPUDevice;
+  private readonly particlesBuffer: GPUBuffer;
+  private readonly visibleBuffer: GPUBuffer;
+  private readonly argsBuffer: GPUBuffer;
+  private readonly counterBuffer: GPUBuffer;
+  private readonly uniformBuffer: GPUBuffer;
+  private readonly readBuffer: GPUBuffer;
+  private readonly uniformData = new ArrayBuffer(UNIFORM_BYTES);
+  private readonly uF32 = new Float32Array(this.uniformData);
+  private readonly uU32 = new Uint32Array(this.uniformData);
+  private readonly simBind: GPUBindGroup;
+  private readonly drawBind: GPUBindGroup;
+  private copying = false;
+  private readBusy = false;
+
+  constructor(private readonly host: VfxHost, options: VfxOptions = {}) {
+    const device = host.device;
+    this.device = device;
+    const maxByBinding = Math.floor(device.limits.maxStorageBufferBindingSize / PARTICLE_BYTES);
+    const maxByDispatch = device.limits.maxComputeWorkgroupsPerDimension * WORKGROUP;
+    const wanted = Math.floor(options.max ?? 10000);
+    this.max = Math.max(1, Math.min(Number.isFinite(wanted) ? wanted : 10000, maxByBinding, maxByDispatch));
+
+    this.particlesBuffer = device.createBuffer({
+      size: this.max * PARTICLE_BYTES,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    this.visibleBuffer = device.createBuffer({
+      size: this.max * 4,
+      usage: GPUBufferUsage.STORAGE,
+    });
+    this.argsBuffer = device.createBuffer({
+      size: 16,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT |
+        GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+    });
+    this.counterBuffer = device.createBuffer({
+      size: 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    this.uniformBuffer = device.createBuffer({
+      size: UNIFORM_BYTES,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    this.readBuffer = device.createBuffer({
+      size: 16,
+      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+    });
+    this.simBind = device.createBindGroup({
+      layout: host.simLayout,
+      entries: [
+        { binding: 0, resource: { buffer: this.uniformBuffer } },
+        { binding: 1, resource: { buffer: this.particlesBuffer } },
+        { binding: 2, resource: { buffer: this.counterBuffer } },
+        { binding: 3, resource: { buffer: this.argsBuffer } },
+        { binding: 4, resource: { buffer: this.visibleBuffer } },
+      ],
+    });
+    this.drawBind = device.createBindGroup({
+      layout: host.emitterLayout,
+      entries: [
+        { binding: 0, resource: { buffer: this.uniformBuffer } },
+        { binding: 1, resource: { buffer: this.particlesBuffer } },
+        { binding: 2, resource: { buffer: this.visibleBuffer } },
+      ],
+    });
+    device.queue.writeBuffer(this.argsBuffer, 0, ARGS_RESET);
+
+    this.apply(options);
+    if (options.prewarm && options.prewarm > 0) this.prewarm(options.prewarm);
+  }
+
+  /** Change emitter settings. `max` cannot change after creation. */
+  set(options: VfxOptions): this {
+    if (this.disposed) return this;
+    this.apply(options);
+    return this;
+  }
+
+  /** Spawn up to `count` particles at once (default: the full capacity). */
+  burst(count = this.max): this {
+    if (this.disposed) return this;
+    this.pending = Math.min(this.max, this.pending + Math.max(0, count));
+    return this;
+  }
+
+  /** Kill every particle and drop the pending spawn budget. */
+  clear(): this {
+    if (this.disposed) return this;
+    this.device.queue.writeBuffer(this.particlesBuffer, 0, new Float32Array(this.max * PARTICLE_FLOATS));
+    this.pending = 0;
+    this.live = 0;
+    return this;
+  }
+
+  /** Run the simulation ahead of time so the emitter starts full. */
+  prewarm(seconds: number): this {
+    if (this.disposed || seconds <= 0) return this;
+    const steps = Math.min(240, Math.max(1, Math.round(seconds * 60)));
+    const dt = seconds / steps;
+    for (let i = 0; i < steps; i++) {
+      const enc = this.device.createCommandEncoder();
+      this.simulate(enc, dt, false);
+      this.device.queue.submit([enc.finish()]);
+    }
+    return this;
+  }
+
+  /** Free GPU buffers and remove the emitter from the renderer. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.host.remove(this);
+    this.particlesBuffer.destroy();
+    this.visibleBuffer.destroy();
+    this.argsBuffer.destroy();
+    this.counterBuffer.destroy();
+    this.uniformBuffer.destroy();
+    this.readBuffer.destroy();
+  }
+
+  /** Encode the compute pass for this frame. Called by the renderer. */
+  simulate(enc: GPUCommandEncoder, dt: number, readback = true): void {
+    if (this.disposed) return;
+    if (this.active) this.pending += this.rate * dt;
+    let budget = 0;
+    if (this.pending >= 1) {
+      budget = Math.min(this.max, Math.floor(this.pending));
+      this.pending = Math.max(0, this.pending - budget);
+    }
+    this.frame = (this.frame + 1) >>> 0;
+    this.time += dt;
+
+    const f = this.uF32;
+    f[0] = this.at[0]; f[1] = this.at[1]; f[2] = this.at[2]; f[3] = this.spread;
+    f[4] = this.velocity[0]; f[5] = this.velocity[1]; f[6] = this.velocity[2]; f[7] = this.speed;
+    f[8] = this.gravity[0]; f[9] = this.gravity[1]; f[10] = this.gravity[2]; f[11] = this.drag;
+    f[12] = this.lifeMin; f[13] = this.lifeMax; f[14] = this.sizeStart; f[15] = this.sizeEnd;
+    f[16] = this.colorA[0]; f[17] = this.colorA[1]; f[18] = this.colorA[2]; f[19] = this.colorA[3];
+    f[20] = this.colorB[0]; f[21] = this.colorB[1]; f[22] = this.colorB[2]; f[23] = this.colorB[3];
+    f[24] = dt; f[25] = this.intensity; f[26] = this.time; f[27] = 0;
+    const u = this.uU32;
+    u[28] = budget; u[29] = this.max; u[30] = this.frame; u[31] = 0;
+
+    const queue = this.device.queue;
+    queue.writeBuffer(this.uniformBuffer, 0, this.uniformData);
+    queue.writeBuffer(this.counterBuffer, 0, ZERO_U32);
+    queue.writeBuffer(this.argsBuffer, 0, ARGS_RESET);
+
+    const pass = enc.beginComputePass();
+    pass.setPipeline(this.host.simPipeline);
+    pass.setBindGroup(0, this.simBind);
+    pass.dispatchWorkgroups(Math.ceil(this.max / WORKGROUP));
+    pass.end();
+
+    if (readback && !this.readBusy) {
+      enc.copyBufferToBuffer(this.argsBuffer, 0, this.readBuffer, 0, 16);
+      this.copying = true;
+    }
+  }
+
+  /** Start the async readback of the live particle count. Called after submit. */
+  afterSubmit(): void {
+    if (this.disposed || !this.copying || this.readBusy) return;
+    this.copying = false;
+    this.readBusy = true;
+    const buffer = this.readBuffer;
+    buffer.mapAsync(GPUMapMode.READ).then(() => {
+      if (this.disposed) {
+        this.readBusy = false;
+        return;
+      }
+      const data = new Uint32Array(buffer.getMappedRange());
+      this.live = data[1] ?? 0;
+      buffer.unmap();
+      this.readBusy = false;
+    }).catch(() => {
+      this.readBusy = false;
+    });
+  }
+
+  /** Draw the live particles with one indirect call. Called inside the main render pass. */
+  draw(pass: GPURenderPassEncoder): boolean {
+    if (this.disposed) return false;
+    pass.setPipeline(this.host.pipelines[this.blend]);
+    pass.setBindGroup(0, this.host.cameraBind);
+    pass.setBindGroup(1, this.drawBind);
+    pass.drawIndirect(this.argsBuffer, 0);
+    return true;
+  }
+
+  private apply(o: VfxOptions): void {
+    if (o.at) this.at = [o.at[0], o.at[1], o.at[2]];
+    if (o.spread !== undefined) this.spread = Math.max(0, o.spread);
+    if (o.velocity) this.velocity = [o.velocity[0], o.velocity[1], o.velocity[2]];
+    if (o.speed !== undefined) this.speed = Math.max(0, o.speed);
+    if (o.gravity) this.gravity = [o.gravity[0], o.gravity[1], o.gravity[2]];
+    if (o.drag !== undefined) this.drag = Math.max(0, o.drag);
+    if (o.life !== undefined) {
+      if (typeof o.life === 'number') {
+        this.lifeMin = this.lifeMax = Math.max(0.01, o.life);
+      } else {
+        const a = Math.max(0.01, o.life[0]);
+        const b = Math.max(0.01, o.life[1]);
+        this.lifeMin = Math.min(a, b);
+        this.lifeMax = Math.max(a, b);
+      }
+    }
+    if (o.size !== undefined) {
+      if (typeof o.size === 'number') {
+        this.sizeStart = this.sizeEnd = Math.max(0, o.size);
+      } else {
+        this.sizeStart = Math.max(0, o.size[0]);
+        this.sizeEnd = Math.max(0, o.size[1]);
+      }
+    }
+    if (o.color !== undefined) this.colorA = toRgba(o.color);
+    if (o.colorEnd !== undefined) this.colorB = toRgba(o.colorEnd);
+    if (o.blend !== undefined) this.blend = o.blend === 'alpha' ? 'alpha' : 'add';
+    if (o.intensity !== undefined) this.intensity = Math.max(0, o.intensity);
+    if (o.active !== undefined) this.active = !!o.active;
+    if (o.rate !== undefined) {
+      this.rate = Math.max(0, o.rate);
+      this.autoRate = false;
+    }
+    if (this.autoRate) {
+      this.rate = this.max / Math.max(0.05, (this.lifeMin + this.lifeMax) * 0.5);
+    }
+  }
+}

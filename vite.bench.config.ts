@@ -25,6 +25,7 @@ export default defineConfig({
       treeshake: { moduleSideEffects: true },
       input: {
         main: file('./bench/index.html'),
+        vfx: file('./bench/vfx.html'),
         samples: file('./bench/samples/index.html'),
       },
     },

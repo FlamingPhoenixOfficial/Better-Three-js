@@ -9,6 +9,7 @@ import { Stats } from './stats';
 import { Loop } from './loop';
 import { toRgba } from './color';
 import { loadGLTF, toModel } from '../gltf';
+import type { Vfx, VfxOptions } from '../render/vfx';
 import type { Color, Model, Texture } from '../types';
 
 export interface GameOptions {
@@ -94,6 +95,11 @@ export class Game {
     return this.renderer.loadTexture(url);
   }
 
+  /** Add a GPU particle emitter (VFX). Simulated in a compute shader, one draw call. */
+  vfx(options: VfxOptions = {}): Vfx {
+    return this.renderer.createVfx(options);
+  }
+
   /** Load a .gltf or .glb model. The result can be passed to world.spawn(). */
   loadModel(url: string): Promise<Model> {
     let cached = this.modelCache.get(url);
@@ -137,8 +143,10 @@ export class Game {
     this.world.sync();
     const rig = this.cameras.update();
     this.renderer.writeCamera(rig.eye, rig.focus, (rig.fov * Math.PI) / 180, rig.near, rig.far);
-    this.renderer.render(this.clear);
-    this.stats.tick(dt, this.world.count, this.renderer.drawCalls);
+    this.renderer.render(this.clear, dt);
+    let particles = 0;
+    for (const v of this.renderer.vfxList) particles += v.live;
+    this.stats.tick(dt, this.world.count, this.renderer.drawCalls, particles, this.renderer.gpuMs);
   }
 
   private resize(): void {

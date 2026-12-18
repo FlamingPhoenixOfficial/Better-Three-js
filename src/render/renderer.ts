@@ -7,6 +7,8 @@ import {
 } from '../core/math';
 import { toRgba } from '../core/color';
 import { CULL_WGSL, MAIN_WGSL } from './shaders';
+import { VFX_DRAW_WGSL, VFX_SIM_WGSL } from './vfx-shaders';
+import { Vfx, type VfxBlend, type VfxHost, type VfxOptions } from './vfx';
 import type { Texture } from '../types';
 import type { GPU } from '../gpu/device';
 
@@ -62,7 +64,10 @@ export class Renderer {
   readonly device: GPUDevice;
   readonly batches: Batch[] = [];
   readonly white: Texture;
+  readonly vfxList: Vfx[] = [];
   drawCalls = 0;
+  /** GPU time of the main render pass in ms (last sample). 0 when not timed. */
+  gpuMs = 0;
 
   lightDir: Vec3 = [0.45, 1, 0.35];
   lightColor: [number, number, number] = [1, 1, 1];
@@ -76,6 +81,13 @@ export class Renderer {
   private readonly cullPipeline: GPUComputePipeline;
   private readonly mainPipeline: GPURenderPipeline;
   private readonly shadowPipeline: GPURenderPipeline;
+  private readonly vfxSimPipeline: GPUComputePipeline;
+  private readonly vfxPipelines: Record<VfxBlend, GPURenderPipeline>;
+  private readonly vfxHost: VfxHost;
+  private readonly querySet: GPUQuerySet | null = null;
+  private readonly queryResolve: GPUBuffer | null = null;
+  private readonly queryRead: GPUBuffer | null = null;
+  private queryBusy = false;
   private readonly cameraBuffer: GPUBuffer;
   private readonly cameraData = new Float32Array(CAMERA_BYTES / 4);
   private readonly cameraCullBind: GPUBindGroup;
@@ -176,6 +188,87 @@ export class Renderer {
     this.cullLayout1 = this.cullPipeline.getBindGroupLayout(1);
     this.renderLayout1 = this.mainPipeline.getBindGroupLayout(1);
     this.shadowLayout1 = this.shadowPipeline.getBindGroupLayout(1);
+
+    // VFX (particles): compute simulation + two billboard pipelines (additive, alpha).
+    const vfxSimModule = device.createShaderModule({ code: VFX_SIM_WGSL, label: 'vfx-sim' });
+    this.vfxSimPipeline = device.createComputePipeline({
+      layout: 'auto',
+      label: 'vfx-sim',
+      compute: { module: vfxSimModule, entryPoint: 'simulate' },
+    });
+    const vfxSimLayout = this.vfxSimPipeline.getBindGroupLayout(0);
+    const vfxCameraLayout = device.createBindGroupLayout({
+      label: 'vfx-camera',
+      entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } }],
+    });
+    const vfxEmitterLayout = device.createBindGroupLayout({
+      label: 'vfx-emitter',
+      entries: [
+        {
+          binding: 0,
+          visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+          buffer: { type: 'uniform' },
+        },
+        { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+      ],
+    });
+    const vfxCameraBind = device.createBindGroup({
+      layout: vfxCameraLayout,
+      entries: [{ binding: 0, resource: { buffer: this.cameraBuffer } }],
+    });
+    const vfxDrawModule = device.createShaderModule({ code: VFX_DRAW_WGSL, label: 'vfx-draw' });
+    const vfxLayout = device.createPipelineLayout({
+      label: 'vfx',
+      bindGroupLayouts: [vfxCameraLayout, vfxEmitterLayout],
+    });
+    const makeVfxPipeline = (blend: GPUBlendState): GPURenderPipeline => device.createRenderPipeline({
+      layout: vfxLayout,
+      label: 'vfx',
+      vertex: { module: vfxDrawModule, entryPoint: 'vsParticles' },
+      fragment: {
+        module: vfxDrawModule,
+        entryPoint: 'fsParticles',
+        targets: [{ format: gpu.format, blend }],
+      },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less' },
+    });
+    this.vfxPipelines = {
+      add: makeVfxPipeline({
+        color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' },
+        alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' },
+      }),
+      alpha: makeVfxPipeline({
+        color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+        alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+      }),
+    };
+    this.vfxHost = {
+      device,
+      simLayout: vfxSimLayout,
+      emitterLayout: vfxEmitterLayout,
+      cameraBind: vfxCameraBind,
+      simPipeline: this.vfxSimPipeline,
+      pipelines: this.vfxPipelines,
+      remove: (vfx) => {
+        const i = this.vfxList.indexOf(vfx);
+        if (i >= 0) this.vfxList.splice(i, 1);
+      },
+    };
+
+    // GPU pass timing, when the device supports timestamp queries.
+    if (gpu.timestamps) {
+      this.querySet = device.createQuerySet({ type: 'timestamp', count: 2 });
+      this.queryResolve = device.createBuffer({
+        size: 256,
+        usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC,
+      });
+      this.queryRead = device.createBuffer({
+        size: 16,
+        usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+      });
+    }
 
     this.cameraCullBind = device.createBindGroup({
       layout: this.cullPipeline.getBindGroupLayout(0),
@@ -397,17 +490,29 @@ export class Renderer {
     d[68] = this.ambient[0]; d[69] = this.ambient[1]; d[70] = this.ambient[2]; d[71] = 0;
     // misc.x: 1 when shadows are on. The shader skips the shadow map when it is 0.
     d[72] = this.shadows ? 1 : 0; d[73] = 0; d[74] = 0; d[75] = 0;
+    // Camera right and up vectors, used to billboard VFX sprites.
+    d[76] = view[0]; d[77] = view[4]; d[78] = view[8]; d[79] = 0;
+    d[80] = view[1]; d[81] = view[5]; d[82] = view[9]; d[83] = 0;
     this.queue.writeBuffer(this.cameraBuffer, 0, d);
   }
 
+  /** Add a GPU particle emitter to the scene. */
+  createVfx(options: VfxOptions = {}): Vfx {
+    const vfx = new Vfx(this.vfxHost, options);
+    this.vfxList.push(vfx);
+    return vfx;
+  }
+
   /** Run culling, the shadow pass and the main pass, then submit. Returns the draw call count. */
-  render(clear: [number, number, number, number]): number {
+  render(clear: [number, number, number, number], dt = 1 / 60): number {
     if (!this.depthView) return 0;
     const active: Batch[] = [];
     for (const b of this.batches) {
       if (b.activeCount > 0 && b.cullBind && b.renderBind && b.shadowBind) active.push(b);
     }
     const enc = this.device.createCommandEncoder();
+    // VFX simulation runs before culling and drawing so the args are ready.
+    for (const v of this.vfxList) v.simulate(enc, dt);
     if (active.length > 0) {
       for (const b of active) {
         this.argsReset[0] = b.indexCount;
@@ -445,6 +550,7 @@ export class Renderer {
     }
 
     const colorView = this.gpu.context.getCurrentTexture().createView();
+    const timing = this.querySet !== null && !this.queryBusy;
     const pass = enc.beginRenderPass({
       colorAttachments: [{
         view: colorView,
@@ -458,6 +564,13 @@ export class Renderer {
         depthLoadOp: 'clear',
         depthStoreOp: 'store',
       },
+      ...(timing ? {
+        timestampWrites: {
+          querySet: this.querySet!,
+          beginningOfPassWriteIndex: 0,
+          endOfPassWriteIndex: 1,
+        },
+      } : {}),
     });
     let draws = 0;
     if (active.length > 0) {
@@ -471,13 +584,36 @@ export class Renderer {
         draws++;
       }
     }
+    // Particles draw after opaque geometry: depth-tested, not depth-writing.
+    for (const v of this.vfxList) {
+      if (v.draw(pass)) draws++;
+    }
     pass.end();
+    if (timing) {
+      enc.resolveQuerySet(this.querySet!, 0, 2, this.queryResolve!, 0);
+      enc.copyBufferToBuffer(this.queryResolve!, 0, this.queryRead!, 0, 16);
+    }
     this.queue.submit([enc.finish()]);
+    for (const v of this.vfxList) v.afterSubmit();
+    if (timing) {
+      this.queryBusy = true;
+      const buffer = this.queryRead!;
+      buffer.mapAsync(GPUMapMode.READ).then(() => {
+        const t = new BigUint64Array(buffer.getMappedRange());
+        const ms = Number(t[1] - t[0]) / 1e6;
+        if (ms >= 0 && ms < 1000) this.gpuMs = ms;
+        buffer.unmap();
+        this.queryBusy = false;
+      }).catch(() => {
+        this.queryBusy = false;
+      });
+    }
     this.drawCalls = draws;
     return draws;
   }
 
   destroy(): void {
+    for (const v of [...this.vfxList]) v.dispose();
     for (const b of this.batches) {
       b.vertexBuffer.destroy();
       b.indexBuffer.destroy();
@@ -492,5 +628,8 @@ export class Renderer {
     this.shadowTexture.destroy();
     this.cameraBuffer.destroy();
     this.white.gpu.destroy();
+    this.querySet?.destroy();
+    this.queryResolve?.destroy();
+    this.queryRead?.destroy();
   }
 }
