@@ -12,6 +12,7 @@ struct Camera {
   misc: vec4f,
   camRight: vec4f,
   camUp: vec4f,
+  camForward: vec4f,
 };
 `;
 

@@ -1,5 +1,5 @@
 import type { Vec3 } from '../core/math';
-import type { Color } from '../types';
+import type { Color, Texture } from '../types';
 export type VfxBlend = 'add' | 'alpha';
 export interface VfxOptions {
     /** Max particles in this emitter's buffer. Default 10000. */
@@ -24,6 +24,11 @@ export interface VfxOptions {
     color?: Color;
     /** End color. Default transparent black. */
     colorEnd?: Color;
+    /**
+     * Sprite texture. RGB tints the particle and alpha cuts its shape.
+     * Default: a soft round glow. Use a texture with a transparent background.
+     */
+    texture?: Texture;
     /** Particles per second. Default: fills all slots over one average lifetime. */
     rate?: number;
     /** 'add' (light, default) or 'alpha' (smoke, dust, fog). */
@@ -32,6 +37,12 @@ export interface VfxOptions {
     intensity?: number;
     /** Emit while true. Existing particles still move and fade. Default true. */
     active?: boolean;
+    /**
+     * Sort particles back to front by depth before drawing. Use with blend: 'alpha'
+     * so overlapping puffs blend in the right order. Costs extra GPU time.
+     * Set at creation. Default false.
+     */
+    sort?: boolean;
     /** Seconds simulated before the first frame. Default 0. */
     prewarm?: number;
 }
@@ -41,8 +52,18 @@ export interface VfxHost {
     readonly simLayout: GPUBindGroupLayout;
     readonly emitterLayout: GPUBindGroupLayout;
     readonly cameraBind: GPUBindGroup;
+    readonly cameraBuffer: GPUBuffer;
+    readonly glowTexture: Texture;
+    readonly vfxSampler: GPUSampler;
     readonly simPipeline: GPUComputePipeline;
     readonly pipelines: Record<VfxBlend, GPURenderPipeline>;
+    readonly sortLayout: GPUBindGroupLayout;
+    readonly sortClearPipeline: GPUComputePipeline;
+    readonly sortRangePipeline: GPUComputePipeline;
+    readonly sortCountPipeline: GPUComputePipeline;
+    readonly sortScanPipeline: GPUComputePipeline;
+    readonly sortScatterPipeline: GPUComputePipeline;
+    readonly sortGatherPipeline: GPUComputePipeline;
     readonly remove: (vfx: Vfx) => void;
 }
 export declare class Vfx {
@@ -57,6 +78,10 @@ export declare class Vfx {
     /** Particles per second. */
     rate: number;
     intensity: number;
+    /** Sprite texture. Defaults to the soft glow texture. */
+    texture: Texture;
+    /** True when particles are depth-sorted before drawing. Set at creation. */
+    readonly sort: boolean;
     private at;
     private spread;
     private velocity;
@@ -85,7 +110,11 @@ export declare class Vfx {
     private readonly uF32;
     private readonly uU32;
     private readonly simBind;
-    private readonly drawBind;
+    private drawBind;
+    private readonly sortBuffer;
+    private readonly bucketsBuffer;
+    private readonly rangeBuffer;
+    private readonly sortBind;
     private copying;
     private readBusy;
     constructor(host: VfxHost, options?: VfxOptions);
@@ -105,5 +134,6 @@ export declare class Vfx {
     afterSubmit(): void;
     /** Draw the live particles with one indirect call. Called inside the main render pass. */
     draw(pass: GPURenderPassEncoder): boolean;
+    private createDrawBind;
     private apply;
 }

@@ -93,6 +93,51 @@ function sparkFountain(): VfxTest {
   };
 }
 
+function starCanvas(size = 64): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.translate(size / 2, size / 2);
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const r = i % 2 === 0 ? size * 0.46 : size * 0.14;
+    const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  return c;
+}
+
+function texturedSparks(): VfxTest {
+  return {
+    id: 'textured',
+    name: 'Textured sparks',
+    hint: '25,000 additive sparks using a star sprite texture from game.createTexture(). The default sprite is a soft round glow.',
+    build(game) {
+      baseScene(game, false);
+      const tex = game.createTexture(starCanvas());
+      const rig = game.cameras.thirdPerson([0, 2.4, 0], {
+        distance: 11, height: 1.6, yaw: 0.5, pitch: 0.2, fov: 55,
+      });
+      const v = game.vfx({
+        max: 25000, at: [0, 1.3, 0], spread: 0.25,
+        velocity: [0, 6.2, 0], speed: 3.0,
+        gravity: [0, -5.5, 0], drag: 0.9,
+        life: [0.7, 1.6], size: [0.5, 0.08],
+        color: [1.0, 0.75, 0.3, 1], colorEnd: [0.8, 0.1, 0.05, 0],
+        intensity: 1.6, rate: 22000, texture: tex,
+      });
+      return { vfx: [v], update: (dt) => { rig.yaw += dt * 0.35; } };
+    },
+  };
+}
+
 function fireworks(): VfxTest {
   return {
     id: 'fireworks',
@@ -158,6 +203,29 @@ function smoke(): VfxTest {
         life: [2.6, 5.4], size: [1.1, 3.2],
         color: [0.45, 0.52, 0.66, 0.06], colorEnd: [0.15, 0.18, 0.26, 0],
         blend: 'alpha', rate: 10000,
+      });
+      return { vfx: [v], update: (dt) => { rig.yaw += dt * 0.1; } };
+    },
+  };
+}
+
+function smokeSorted(): VfxTest {
+  return {
+    id: 'smoke-sorted',
+    name: 'Smoke (depth-sorted)',
+    hint: 'Same 40,000 alpha puffs as Smoke, with sort: true. A compute bucket sort orders particles far to near before drawing.',
+    build(game) {
+      baseScene(game, false);
+      const rig = game.cameras.thirdPerson([0, 3, 0], {
+        distance: 24, height: 3, yaw: 0.3, pitch: 0.12, fov: 55,
+      });
+      const v = game.vfx({
+        max: 40000, at: [0, 1.4, 0], spread: 5.0,
+        velocity: [0, 1.0, 0], speed: 1.0,
+        gravity: [0, 0.2, 0], drag: 0.25,
+        life: [2.6, 5.4], size: [1.1, 3.2],
+        color: [0.45, 0.52, 0.66, 0.06], colorEnd: [0.15, 0.18, 0.26, 0],
+        blend: 'alpha', rate: 10000, sort: true,
       });
       return { vfx: [v], update: (dt) => { rig.yaw += dt * 0.1; } };
     },
@@ -246,8 +314,10 @@ function scaleTest(label: string, max: number): VfxTest {
 
 const TESTS: VfxTest[] = [
   sparkFountain(),
+  texturedSparks(),
   fireworks(),
   smoke(),
+  smokeSorted(),
   battle(),
   scaleTest('10k', 10_000),
   scaleTest('50k', 50_000),

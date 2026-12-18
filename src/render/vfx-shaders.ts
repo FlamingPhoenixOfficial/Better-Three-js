@@ -107,6 +107,8 @@ ${PARTICLE_STRUCT}
 @group(1) @binding(0) var<uniform> e: Emitter;
 @group(1) @binding(1) var<storage, read> particles: array<Particle>;
 @group(1) @binding(2) var<storage, read> visible: array<u32>;
+@group(1) @binding(3) var spriteTex: texture_2d<f32>;
+@group(1) @binding(4) var spriteSamp: sampler;
 
 struct POut {
   @builtin(position) pos: vec4f,
@@ -135,15 +137,143 @@ fn vsParticles(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32)
   let alpha = col.a * fade;
   var out: POut;
   out.pos = cam.viewProj * vec4f(world, 1.0);
-  out.uv = c;
+  // Sprite UV: top of the quad samples the top of the texture.
+  out.uv = vec2f(c.x * 0.5 + 0.5, 0.5 - c.y * 0.5);
   out.color = vec4f(col.rgb * (alpha * e.timing.y), alpha);
   return out;
 }
 
 @fragment
 fn fsParticles(in: POut) -> @location(0) vec4f {
-  let d = length(in.uv);
-  let f = max(0.0, 1.0 - d);
-  return in.color * (f * f);
+  return in.color * textureSample(spriteTex, spriteSamp, in.uv);
+}
+`;
+
+// Depth sort for alpha-blended particles: a bucket sort over the visible list,
+// far to near. 2048 depth buckets cover the current min..max depth range.
+// sortClear resets the buckets and range, sortRange finds min/max depth,
+// sortCount fills the histogram, sortScan turns counts into offsets (far buckets
+// first), sortScatter writes the sorted indices, and sortGather copies them back
+// into the visible list. Particles in the same bucket keep an arbitrary order.
+export const VFX_SORT_WGSL = /* wgsl */ `
+${CAMERA_STRUCT}
+${EMITTER_STRUCT}
+${PARTICLE_STRUCT}
+
+const BUCKETS: u32 = 2048u;
+
+@group(0) @binding(0) var<uniform> cam: Camera;
+@group(0) @binding(1) var<uniform> e: Emitter;
+@group(0) @binding(2) var<storage, read> particles: array<Particle>;
+@group(0) @binding(3) var<storage, read_write> visible: array<u32>;
+@group(0) @binding(4) var<storage, read_write> args: array<atomic<u32>>;
+@group(0) @binding(5) var<storage, read_write> sorted: array<u32>;
+@group(0) @binding(6) var<storage, read_write> buckets: array<atomic<u32>>;
+@group(0) @binding(7) var<storage, read_write> range: array<atomic<u32>>;
+
+var<workgroup> scan: array<u32, 256>;
+
+fn depthOf(pos: vec3f) -> f32 {
+  return max(0.0, dot(pos - cam.eye.xyz, cam.camForward.xyz));
+}
+
+fn bucketOf(depth: f32) -> u32 {
+  let minD = bitcast<f32>(atomicLoad(&range[0]));
+  let maxD = bitcast<f32>(atomicLoad(&range[1]));
+  let span = max(maxD - minD, 1e-6);
+  let t = clamp((depth - minD) / span, 0.0, 1.0);
+  return min(BUCKETS - 1u, u32(t * f32(BUCKETS - 1u)));
+}
+
+@compute @workgroup_size(256)
+fn sortClear(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i < BUCKETS) {
+    atomicStore(&buckets[i], 0u);
+  }
+  if (i == 0u) {
+    atomicStore(&range[0], 0xFFFFFFFFu);
+    atomicStore(&range[1], 0u);
+  }
+}
+
+@compute @workgroup_size(256)
+fn sortRange(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i >= atomicLoad(&args[1])) {
+    return;
+  }
+  let depth = depthOf(particles[visible[i]].posLife.xyz);
+  let bits = bitcast<u32>(depth);
+  atomicMin(&range[0], bits);
+  atomicMax(&range[1], bits);
+}
+
+@compute @workgroup_size(256)
+fn sortCount(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i >= atomicLoad(&args[1])) {
+    return;
+  }
+  let depth = depthOf(particles[visible[i]].posLife.xyz);
+  let b = bucketOf(depth);
+  atomicAdd(&buckets[b], 1u);
+}
+
+@compute @workgroup_size(256)
+fn sortScan(@builtin(local_invocation_id) lid: vec3u) {
+  let t = lid.x;
+  let per = BUCKETS / 256u;
+  // Reverse order: bucket BUCKETS-1 (farthest) gets offset 0.
+  var sum = 0u;
+  for (var k = 0u; k < per; k = k + 1u) {
+    let b = BUCKETS - 1u - (t * per + k);
+    sum = sum + atomicLoad(&buckets[b]);
+  }
+  scan[t] = sum;
+  workgroupBarrier();
+  var step = 1u;
+  for (var s = 0u; s < 8u; s = s + 1u) {
+    let v = scan[t];
+    var prev = 0u;
+    if (t >= step) {
+      prev = scan[t - step];
+    }
+    workgroupBarrier();
+    if (t >= step) {
+      scan[t] = v + prev;
+    }
+    workgroupBarrier();
+    step = step << 1u;
+  }
+  var offset = scan[t] - sum;
+  for (var k = 0u; k < per; k = k + 1u) {
+    let b = BUCKETS - 1u - (t * per + k);
+    let c = atomicLoad(&buckets[b]);
+    atomicStore(&buckets[b], offset);
+    offset = offset + c;
+  }
+}
+
+@compute @workgroup_size(256)
+fn sortScatter(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i >= atomicLoad(&args[1])) {
+    return;
+  }
+  let idx = visible[i];
+  let depth = depthOf(particles[idx].posLife.xyz);
+  let b = bucketOf(depth);
+  let slot = atomicAdd(&buckets[b], 1u);
+  sorted[slot] = idx;
+}
+
+@compute @workgroup_size(256)
+fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i >= atomicLoad(&args[1])) {
+    return;
+  }
+  visible[i] = sorted[i];
 }
 `;

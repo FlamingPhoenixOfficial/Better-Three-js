@@ -64,7 +64,7 @@ game.start();
 - **WebGPU only.** No WebGL layer. Shaders in WGSL.
 - **Data-oriented core.** Entities live in flat typed arrays.
 - **GPU-driven drawing.** A compute shader culls instances on the card, then indirect draws run.
-- **GPU particles (VFX).** `game.vfx()` adds an emitter: a compute shader moves and recycles particles on the card, then one indirect draw paints soft additive or alpha-blended sprites. Up to millions of particles per emitter, set by `max`.
+- **GPU particles (VFX).** `game.vfx()` adds an emitter: a compute shader moves and recycles particles on the card, then one indirect draw paints soft additive or alpha-blended sprites. Up to millions of particles per emitter, set by `max`. Pass `texture` to use your own sprite image (RGB tints, alpha cuts the shape); the default is a soft round glow. Add `sort: true` to an alpha-blended emitter to depth-sort particles far to near before drawing.
 - **Built-in cameras.** Third-person follow and top-down orbit.
 - **Input.** Keyboard, mouse, touch stick, gamepad.
 - **glTF loader.** `.gltf` and `.glb` models.
@@ -92,7 +92,7 @@ import { parseGLTF, loadGLTF, toModel } from 'better-three-js/gltf';
 - Needs a browser with WebGPU. There is no WebGL fallback.
 - glTF files are merged into one mesh with the first material's color and texture.
   Metallic-roughness maps, skinning and animation are not read yet.
-- VFX particles are not depth-sorted. Additive blending is the default; use `blend: 'alpha'` for smoke and dust.
+- VFX particles are not depth-sorted by default. Additive blending is the default; for smoke and dust use `blend: 'alpha'`, and add `sort: true` to draw far particles first.
 - Not in 0.1: 2D engine, visual editor, full physics, networking, publishing to npmjs.com or GitHub Packages.
 
 ## Develop

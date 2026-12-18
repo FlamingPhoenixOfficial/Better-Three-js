@@ -15,6 +15,7 @@ const { Vfx } = await import('../dist/index.js');
 
 function fakeGpu() {
   const buffers = [];
+  const bindGroups = [];
   const dispatches = [];
   const copies = [];
   const device = {
@@ -38,7 +39,11 @@ function fakeGpu() {
       buffers.push(buf);
       return buf;
     },
-    createBindGroup() { return {}; },
+    createBindGroup(desc) {
+      const bg = { layout: desc.layout, entries: desc.entries };
+      bindGroups.push(bg);
+      return bg;
+    },
     queue: {
       writeBuffer(buffer, offset, data) {
         const bytes = data instanceof ArrayBuffer
@@ -62,7 +67,7 @@ function fakeGpu() {
       copies.push({ src, dst, size });
     },
   };
-  return { device, encoder, buffers, dispatches, copies };
+  return { device, encoder, buffers, bindGroups, dispatches, copies };
 }
 
 function hostFor(gpu, removed = []) {
@@ -71,8 +76,18 @@ function hostFor(gpu, removed = []) {
     simLayout: {},
     emitterLayout: {},
     cameraBind: {},
+    cameraBuffer: {},
+    glowTexture: { id: 0, gpu: { createView: () => ({ glow: true }) } },
+    vfxSampler: {},
     simPipeline: {},
     pipelines: { add: {}, alpha: {} },
+    sortLayout: {},
+    sortClearPipeline: {},
+    sortRangePipeline: {},
+    sortCountPipeline: {},
+    sortScanPipeline: {},
+    sortScatterPipeline: {},
+    sortGatherPipeline: {},
     remove: (v) => removed.push(v),
   };
 }
@@ -153,6 +168,44 @@ test('vfx: auto rate follows life, an explicit rate stays fixed', () => {
   v.set({ blend: 'alpha', intensity: 3 });
   assert.equal(v.blend, 'alpha');
   assert.equal(v.intensity, 3);
+});
+
+test('vfx: sort option adds the bucket sort passes', () => {
+  const gpu = fakeGpu();
+  const v = new Vfx(hostFor(gpu), { max: 4, sort: true });
+  assert.equal(v.sort, true);
+  assert.equal(v.max, 4);
+  v.simulate(gpu.encoder, 0.1);
+  // 1 simulate + clear (8 groups for 2048 buckets) + range + count + scan + scatter + gather.
+  assert.deepEqual(gpu.dispatches, [1, 8, 1, 1, 1, 1, 1]);
+  assert.equal(uniformOf(gpu).u32[31], 0);
+  assert.ok(gpu.buffers.find((b) => b.desc.size === 2048 * 4), 'bucket buffer missing');
+  assert.ok(gpu.buffers.find((b) => b.desc.size === 8), 'range buffer missing');
+  assert.ok(gpu.buffers.find((b) => b.desc.size === 4 * 4), 'sorted buffer missing');
+});
+
+test('vfx: sorted emitters use the same max limit as normal emitters', () => {
+  const gpu = fakeGpu();
+  const v = new Vfx(hostFor(gpu), { max: 50_000_000, sort: true });
+  assert.equal(v.max, Math.floor((128 * 1024 * 1024) / 48));
+});
+
+test('vfx: sprite texture defaults to the glow texture and can be changed', () => {
+  const gpu = fakeGpu();
+  const host = hostFor(gpu);
+  const v = new Vfx(host, { max: 10 });
+  assert.equal(v.texture, host.glowTexture);
+  const first = gpu.bindGroups.at(-1);
+  assert.equal(first.entries.find((e) => e.binding === 3).resource.glow, true);
+  const custom = { id: 5, gpu: { createView: () => ({ custom: true }) } };
+  const before = gpu.bindGroups.length;
+  v.set({ texture: custom });
+  assert.equal(v.texture, custom);
+  assert.equal(gpu.bindGroups.length, before + 1);
+  const second = gpu.bindGroups.at(-1);
+  assert.equal(second.entries.find((e) => e.binding === 3).resource.custom, true);
+  v.set({ texture: custom }); // same texture: no new bind group
+  assert.equal(gpu.bindGroups.length, before + 1);
 });
 
 test('vfx: readback updates live count and dispose frees buffers', async () => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- VFX: new `texture` option for particle sprites. RGB tints the particle and alpha cuts its shape; the default is the soft round glow. The texture can be changed later with `set({ texture })`.
+- VFX: new `sort: true` option depth-sorts particles back to front before drawing (GPU bucket sort with 2048 depth buckets), so alpha-blended smoke overlaps in the right order.
+- VFX test page: new "Smoke (depth-sorted)" and "Textured sparks" scenarios.
+
 ## v0.1.2 - 2026-12-18
 
 GPU VFX (particles) and the VFX test suite:

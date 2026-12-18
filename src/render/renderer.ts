@@ -7,7 +7,7 @@ import {
 } from '../core/math';
 import { toRgba } from '../core/color';
 import { CULL_WGSL, MAIN_WGSL } from './shaders';
-import { VFX_DRAW_WGSL, VFX_SIM_WGSL } from './vfx-shaders';
+import { VFX_DRAW_WGSL, VFX_SIM_WGSL, VFX_SORT_WGSL } from './vfx-shaders';
 import { Vfx, type VfxBlend, type VfxHost, type VfxOptions } from './vfx';
 import type { Texture } from '../types';
 import type { GPU } from '../gpu/device';
@@ -64,6 +64,8 @@ export class Renderer {
   readonly device: GPUDevice;
   readonly batches: Batch[] = [];
   readonly white: Texture;
+  /** Default VFX sprite: a soft round glow. */
+  readonly glowTexture: Texture;
   readonly vfxList: Vfx[] = [];
   drawCalls = 0;
   /** GPU time of the main render pass in ms (last sample). 0 when not timed. */
@@ -97,6 +99,7 @@ export class Renderer {
   private readonly renderLayout1: GPUBindGroupLayout;
   private readonly shadowLayout1: GPUBindGroupLayout;
   private readonly sampler: GPUSampler;
+  private readonly vfxSampler: GPUSampler;
   private readonly shadowSampler: GPUSampler;
   private readonly shadowTexture: GPUTexture;
   private readonly shadowView: GPUTextureView;
@@ -137,6 +140,40 @@ export class Renderer {
       minFilter: 'linear',
       addressModeU: 'repeat',
       addressModeV: 'repeat',
+    });
+
+    // Default VFX sprite: white with alpha that falls off to the edge (soft glow).
+    const glowSize = 64;
+    const glowData = new Uint8Array(glowSize * glowSize * 4);
+    for (let y = 0; y < glowSize; y++) {
+      for (let x = 0; x < glowSize; x++) {
+        const dx = ((x + 0.5) / glowSize) * 2 - 1;
+        const dy = ((y + 0.5) / glowSize) * 2 - 1;
+        const f = Math.max(0, 1 - Math.hypot(dx, dy));
+        const o = (y * glowSize + x) * 4;
+        glowData[o] = 255;
+        glowData[o + 1] = 255;
+        glowData[o + 2] = 255;
+        glowData[o + 3] = Math.round(f * f * 255);
+      }
+    }
+    const glowGpu = device.createTexture({
+      size: [glowSize, glowSize, 1],
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    this.queue.writeTexture(
+      { texture: glowGpu },
+      glowData,
+      { bytesPerRow: glowSize * 4, rowsPerImage: glowSize },
+      { width: glowSize, height: glowSize },
+    );
+    this.glowTexture = { id: 0, gpu: glowGpu };
+    this.vfxSampler = device.createSampler({
+      magFilter: 'linear',
+      minFilter: 'linear',
+      addressModeU: 'clamp-to-edge',
+      addressModeV: 'clamp-to-edge',
     });
 
     // Shadow map.
@@ -211,6 +248,8 @@ export class Renderer {
         },
         { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
         { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
       ],
     });
     const vfxCameraBind = device.createBindGroup({
@@ -244,13 +283,47 @@ export class Renderer {
         alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
       }),
     };
+    // Depth sort for alpha-blended particles (bucket sort in compute).
+    const vfxSortModule = device.createShaderModule({ code: VFX_SORT_WGSL, label: 'vfx-sort' });
+    const vfxSortLayout = device.createBindGroupLayout({
+      label: 'vfx-sort',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 7, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      ],
+    });
+    const vfxSortPipelineLayout = device.createPipelineLayout({
+      label: 'vfx-sort',
+      bindGroupLayouts: [vfxSortLayout],
+    });
+    const makeSortPipeline = (entryPoint: string): GPUComputePipeline => device.createComputePipeline({
+      layout: vfxSortPipelineLayout,
+      label: `vfx-${entryPoint}`,
+      compute: { module: vfxSortModule, entryPoint },
+    });
     this.vfxHost = {
       device,
       simLayout: vfxSimLayout,
       emitterLayout: vfxEmitterLayout,
       cameraBind: vfxCameraBind,
+      cameraBuffer: this.cameraBuffer,
+      glowTexture: this.glowTexture,
+      vfxSampler: this.vfxSampler,
       simPipeline: this.vfxSimPipeline,
       pipelines: this.vfxPipelines,
+      sortLayout: vfxSortLayout,
+      sortClearPipeline: makeSortPipeline('sortClear'),
+      sortRangePipeline: makeSortPipeline('sortRange'),
+      sortCountPipeline: makeSortPipeline('sortCount'),
+      sortScanPipeline: makeSortPipeline('sortScan'),
+      sortScatterPipeline: makeSortPipeline('sortScatter'),
+      sortGatherPipeline: makeSortPipeline('sortGather'),
       remove: (vfx) => {
         const i = this.vfxList.indexOf(vfx);
         if (i >= 0) this.vfxList.splice(i, 1);
@@ -493,6 +566,8 @@ export class Renderer {
     // Camera right and up vectors, used to billboard VFX sprites.
     d[76] = view[0]; d[77] = view[4]; d[78] = view[8]; d[79] = 0;
     d[80] = view[1]; d[81] = view[5]; d[82] = view[9]; d[83] = 0;
+    // Camera forward vector, used to sort alpha-blended particles by depth.
+    d[84] = -view[2]; d[85] = -view[6]; d[86] = -view[10]; d[87] = 0;
     this.queue.writeBuffer(this.cameraBuffer, 0, d);
   }
 
@@ -628,6 +703,7 @@ export class Renderer {
     this.shadowTexture.destroy();
     this.cameraBuffer.destroy();
     this.white.gpu.destroy();
+    this.glowTexture.gpu.destroy();
     this.querySet?.destroy();
     this.queryResolve?.destroy();
     this.queryRead?.destroy();

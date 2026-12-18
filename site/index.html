@@ -90,7 +90,7 @@ game.start();</code></pre>
       <tr><td><code>game.cameras.topDown(target, options)</code></td><td>Angled top-down camera that can follow an entity.</td></tr>
       <tr><td><code>game.cameras.thirdPerson(target, options)</code></td><td>Follow camera. Change <code>rig.yaw</code> and <code>rig.pitch</code> to orbit.</td></tr>
       <tr><td><code>game.light(options)</code></td><td>Direction, color, intensity, ambient light and shadows.</td></tr>
-      <tr><td><code>game.vfx(options)</code></td><td>Adds a GPU particle emitter. Options: <code>max</code>, <code>at</code>, <code>spread</code>, <code>velocity</code>, <code>speed</code>, <code>gravity</code>, <code>drag</code>, <code>life</code>, <code>size</code>, <code>color</code>, <code>colorEnd</code>, <code>rate</code>, <code>blend</code>, <code>intensity</code>. The emitter has <code>set()</code>, <code>burst()</code>, <code>clear()</code>, <code>prewarm()</code> and <code>dispose()</code>.</td></tr>
+      <tr><td><code>game.vfx(options)</code></td><td>Adds a GPU particle emitter. Options: <code>max</code>, <code>at</code>, <code>spread</code>, <code>velocity</code>, <code>speed</code>, <code>gravity</code>, <code>drag</code>, <code>life</code>, <code>size</code>, <code>color</code>, <code>colorEnd</code>, <code>texture</code>, <code>rate</code>, <code>blend</code>, <code>intensity</code>, <code>sort</code>. Pass <code>texture</code> for a custom sprite (default: soft glow). Set <code>sort: true</code> with <code>blend: 'alpha'</code> to depth-sort particles far to near. The emitter has <code>set()</code>, <code>burst()</code>, <code>clear()</code>, <code>prewarm()</code> and <code>dispose()</code>.</td></tr>
       <tr><td><code>game.input</code></td><td><code>move</code>, <code>look</code>, <code>down(code)</code>, <code>pressed(code)</code>, <code>gamepad</code>.</td></tr>
       <tr><td><code>game.onUpdate(fn)</code></td><td>Runs game logic at the fixed step (default 1/60 s).</td></tr>
       <tr><td><code>game.start()</code> / <code>stop()</code> / <code>dispose()</code></td><td>Control the game loop.</td></tr>
@@ -110,7 +110,7 @@ import { parseGLTF, loadGLTF } from 'better-three-js/gltf';</code></pre>
     <ul>
       <li>Needs a browser with WebGPU. There is no WebGL fallback.</li>
       <li>glTF files are merged into one mesh with the first material's color and texture. Metallic-roughness maps, skinning and animation are not read yet.</li>
-      <li>VFX particles are not depth-sorted. Additive blending is the default; use <code>blend: 'alpha'</code> for smoke and dust.</li>
+      <li>VFX particles are not depth-sorted by default. Additive blending is the default; for smoke and dust use <code>blend: 'alpha'</code>, and add <code>sort: true</code> to draw far particles first.</li>
       <li>Not in 0.1: 2D engine, visual editor, full physics, networking.</li>
     </ul>
   </section>

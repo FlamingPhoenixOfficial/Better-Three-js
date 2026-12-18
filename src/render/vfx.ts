@@ -4,7 +4,7 @@
 
 import { toRgba } from '../core/color';
 import type { Vec3 } from '../core/math';
-import type { Color } from '../types';
+import type { Color, Texture } from '../types';
 
 export type VfxBlend = 'add' | 'alpha';
 
@@ -31,6 +31,11 @@ export interface VfxOptions {
   color?: Color;
   /** End color. Default transparent black. */
   colorEnd?: Color;
+  /**
+   * Sprite texture. RGB tints the particle and alpha cuts its shape.
+   * Default: a soft round glow. Use a texture with a transparent background.
+   */
+  texture?: Texture;
   /** Particles per second. Default: fills all slots over one average lifetime. */
   rate?: number;
   /** 'add' (light, default) or 'alpha' (smoke, dust, fog). */
@@ -39,6 +44,12 @@ export interface VfxOptions {
   intensity?: number;
   /** Emit while true. Existing particles still move and fade. Default true. */
   active?: boolean;
+  /**
+   * Sort particles back to front by depth before drawing. Use with blend: 'alpha'
+   * so overlapping puffs blend in the right order. Costs extra GPU time.
+   * Set at creation. Default false.
+   */
+  sort?: boolean;
   /** Seconds simulated before the first frame. Default 0. */
   prewarm?: number;
 }
@@ -49,8 +60,18 @@ export interface VfxHost {
   readonly simLayout: GPUBindGroupLayout;
   readonly emitterLayout: GPUBindGroupLayout;
   readonly cameraBind: GPUBindGroup;
+  readonly cameraBuffer: GPUBuffer;
+  readonly glowTexture: Texture;
+  readonly vfxSampler: GPUSampler;
   readonly simPipeline: GPUComputePipeline;
   readonly pipelines: Record<VfxBlend, GPURenderPipeline>;
+  readonly sortLayout: GPUBindGroupLayout;
+  readonly sortClearPipeline: GPUComputePipeline;
+  readonly sortRangePipeline: GPUComputePipeline;
+  readonly sortCountPipeline: GPUComputePipeline;
+  readonly sortScanPipeline: GPUComputePipeline;
+  readonly sortScatterPipeline: GPUComputePipeline;
+  readonly sortGatherPipeline: GPUComputePipeline;
   readonly remove: (vfx: Vfx) => void;
 }
 
@@ -58,6 +79,8 @@ const PARTICLE_FLOATS = 12;
 const PARTICLE_BYTES = PARTICLE_FLOATS * 4;
 const UNIFORM_BYTES = 128;
 const WORKGROUP = 64;
+const SORT_BUCKETS = 2048;
+const SORT_WORKGROUP = 256;
 const ZERO_U32 = new Uint32Array(1);
 const ARGS_RESET = new Uint32Array([6, 0, 0, 0]);
 
@@ -72,6 +95,10 @@ export class Vfx {
   /** Particles per second. */
   rate = 0;
   intensity = 1;
+  /** Sprite texture. Defaults to the soft glow texture. */
+  texture: Texture;
+  /** True when particles are depth-sorted before drawing. Set at creation. */
+  readonly sort: boolean;
 
   private at: Vec3 = [0, 0, 0];
   private spread = 0;
@@ -102,17 +129,26 @@ export class Vfx {
   private readonly uF32 = new Float32Array(this.uniformData);
   private readonly uU32 = new Uint32Array(this.uniformData);
   private readonly simBind: GPUBindGroup;
-  private readonly drawBind: GPUBindGroup;
+  private drawBind: GPUBindGroup;
+  private readonly sortBuffer: GPUBuffer | null;
+  private readonly bucketsBuffer: GPUBuffer | null;
+  private readonly rangeBuffer: GPUBuffer | null;
+  private readonly sortBind: GPUBindGroup | null;
   private copying = false;
   private readBusy = false;
 
   constructor(private readonly host: VfxHost, options: VfxOptions = {}) {
     const device = host.device;
     this.device = device;
+    this.texture = options.texture ?? host.glowTexture;
+    const sort = !!options.sort;
+    this.sort = sort;
     const maxByBinding = Math.floor(device.limits.maxStorageBufferBindingSize / PARTICLE_BYTES);
     const maxByDispatch = device.limits.maxComputeWorkgroupsPerDimension * WORKGROUP;
     const wanted = Math.floor(options.max ?? 10000);
-    this.max = Math.max(1, Math.min(Number.isFinite(wanted) ? wanted : 10000, maxByBinding, maxByDispatch));
+    this.max = Math.max(1, Math.min(
+      Number.isFinite(wanted) ? wanted : 10000, maxByBinding, maxByDispatch,
+    ));
 
     this.particlesBuffer = device.createBuffer({
       size: this.max * PARTICLE_BYTES,
@@ -149,15 +185,42 @@ export class Vfx {
         { binding: 4, resource: { buffer: this.visibleBuffer } },
       ],
     });
-    this.drawBind = device.createBindGroup({
-      layout: host.emitterLayout,
-      entries: [
-        { binding: 0, resource: { buffer: this.uniformBuffer } },
-        { binding: 1, resource: { buffer: this.particlesBuffer } },
-        { binding: 2, resource: { buffer: this.visibleBuffer } },
-      ],
-    });
+    this.drawBind = this.createDrawBind();
     device.queue.writeBuffer(this.argsBuffer, 0, ARGS_RESET);
+
+    // Optional depth sort: sorted indices, 2048 bucket counters and a min/max range.
+    let sortBuf: GPUBuffer | null = null;
+    let bucketsBuf: GPUBuffer | null = null;
+    let rangeBuf: GPUBuffer | null = null;
+    let sortBindGroup: GPUBindGroup | null = null;
+    if (sort) {
+      sortBuf = device.createBuffer({
+        size: this.max * 4,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+      });
+      bucketsBuf = device.createBuffer({
+        size: SORT_BUCKETS * 4,
+        usage: GPUBufferUsage.STORAGE,
+      });
+      rangeBuf = device.createBuffer({ size: 8, usage: GPUBufferUsage.STORAGE });
+      sortBindGroup = device.createBindGroup({
+        layout: host.sortLayout,
+        entries: [
+          { binding: 0, resource: { buffer: host.cameraBuffer } },
+          { binding: 1, resource: { buffer: this.uniformBuffer } },
+          { binding: 2, resource: { buffer: this.particlesBuffer } },
+          { binding: 3, resource: { buffer: this.visibleBuffer } },
+          { binding: 4, resource: { buffer: this.argsBuffer } },
+          { binding: 5, resource: { buffer: sortBuf } },
+          { binding: 6, resource: { buffer: bucketsBuf } },
+          { binding: 7, resource: { buffer: rangeBuf } },
+        ],
+      });
+    }
+    this.sortBuffer = sortBuf;
+    this.bucketsBuffer = bucketsBuf;
+    this.rangeBuffer = rangeBuf;
+    this.sortBind = sortBindGroup;
 
     this.apply(options);
     if (options.prewarm && options.prewarm > 0) this.prewarm(options.prewarm);
@@ -210,6 +273,9 @@ export class Vfx {
     this.counterBuffer.destroy();
     this.uniformBuffer.destroy();
     this.readBuffer.destroy();
+    this.sortBuffer?.destroy();
+    this.bucketsBuffer?.destroy();
+    this.rangeBuffer?.destroy();
   }
 
   /** Encode the compute pass for this frame. Called by the renderer. */
@@ -244,6 +310,23 @@ export class Vfx {
     pass.setPipeline(this.host.simPipeline);
     pass.setBindGroup(0, this.simBind);
     pass.dispatchWorkgroups(Math.ceil(this.max / WORKGROUP));
+    if (this.sortBind) {
+      const host = this.host;
+      const liveGroups = Math.ceil(this.max / SORT_WORKGROUP);
+      pass.setBindGroup(0, this.sortBind);
+      pass.setPipeline(host.sortClearPipeline);
+      pass.dispatchWorkgroups(Math.ceil(SORT_BUCKETS / SORT_WORKGROUP));
+      pass.setPipeline(host.sortRangePipeline);
+      pass.dispatchWorkgroups(liveGroups);
+      pass.setPipeline(host.sortCountPipeline);
+      pass.dispatchWorkgroups(liveGroups);
+      pass.setPipeline(host.sortScanPipeline);
+      pass.dispatchWorkgroups(1);
+      pass.setPipeline(host.sortScatterPipeline);
+      pass.dispatchWorkgroups(liveGroups);
+      pass.setPipeline(host.sortGatherPipeline);
+      pass.dispatchWorkgroups(liveGroups);
+    }
     pass.end();
 
     if (readback && !this.readBusy) {
@@ -282,7 +365,24 @@ export class Vfx {
     return true;
   }
 
+  private createDrawBind(): GPUBindGroup {
+    return this.device.createBindGroup({
+      layout: this.host.emitterLayout,
+      entries: [
+        { binding: 0, resource: { buffer: this.uniformBuffer } },
+        { binding: 1, resource: { buffer: this.particlesBuffer } },
+        { binding: 2, resource: { buffer: this.visibleBuffer } },
+        { binding: 3, resource: this.texture.gpu.createView() },
+        { binding: 4, resource: this.host.vfxSampler },
+      ],
+    });
+  }
+
   private apply(o: VfxOptions): void {
+    if (o.texture !== undefined && o.texture !== this.texture) {
+      this.texture = o.texture;
+      this.drawBind = this.createDrawBind();
+    }
     if (o.at) this.at = [o.at[0], o.at[1], o.at[2]];
     if (o.spread !== undefined) this.spread = Math.max(0, o.spread);
     if (o.velocity) this.velocity = [o.velocity[0], o.velocity[1], o.velocity[2]];

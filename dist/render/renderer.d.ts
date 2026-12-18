@@ -39,6 +39,8 @@ export declare class Renderer {
     readonly device: GPUDevice;
     readonly batches: Batch[];
     readonly white: Texture;
+    /** Default VFX sprite: a soft round glow. */
+    readonly glowTexture: Texture;
     readonly vfxList: Vfx[];
     drawCalls: number;
     /** GPU time of the main render pass in ms (last sample). 0 when not timed. */
@@ -70,6 +72,7 @@ export declare class Renderer {
     private readonly renderLayout1;
     private readonly shadowLayout1;
     private readonly sampler;
+    private readonly vfxSampler;
     private readonly shadowSampler;
     private readonly shadowTexture;
     private readonly shadowView;

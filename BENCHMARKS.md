@@ -7,7 +7,7 @@ Run `npm run bench` (needs Chrome; set `CHROME_PATH` if Chrome is not found),
 
 | Target | Result | Status |
 | --- | --- | --- |
-| Smaller core: small game under 30 KB gzip | 16.73 KB gzip (three.js: 125.70 KB, 0.13x) | Met |
+| Smaller core: small game under 30 KB gzip | 18.17 KB gzip (three.js: 125.70 KB, 0.14x) | Met |
 | Easier API: sample game at most half the lines of three.js | 63 lines vs 191 lines (0.33x) | Met |
 | Faster with many objects: 50,000 instanced cubes, 60 FPS on a mid-range laptop | 301 FPS (3.34 ms/frame) vs three.js 442 FPS (2.27 ms/frame) | 60 FPS met; three.js is faster in this scene |
 | VFX capacity: 1,000,000 additive particles at 60 FPS on a mid-range laptop | 94.4 FPS average at 1,000,000; 60.9 FPS average at 2,000,000 (3 runs) | Met |
@@ -43,12 +43,12 @@ library: Vite production build, minified, gzip level 9.
 
 | Build | Raw | Gzip |
 | --- | --- | --- |
-| Better-Three-js (core entry, no extra modules) | 50.9 KB | 16.73 KB |
+| Better-Three-js (core entry, no extra modules) | 57.8 KB | 18.17 KB |
 | three.js | 516.4 KB | 125.70 KB |
 
 The VFX code lives in the core entry because `Game.vfx()` calls it, so the small-app bundle grew
-from 13.17 KB to 16.73 KB gzip. The library's own budget check (`npm run check:size`) reports
-`dist/index.js` at 15.80 KB gzip (budget 30 KB).
+from 13.17 KB to 18.17 KB gzip (16.73 KB before the depth sort and sprite textures). The library's
+own budget check (`npm run check:size`) reports `dist/index.js` at 17.31 KB gzip (budget 30 KB).
 
 ## Lines of code
 
@@ -62,15 +62,17 @@ light; the three.js version has none.
 
 ## VFX particles
 
-`npm run bench:vfx` builds `bench/vfx.html` and runs 11 VFX scenarios in headless Chrome on the
+`npm run bench:vfx` builds `bench/vfx.html` and runs 13 VFX scenarios in headless Chrome on the
 real GPU with uncapped frame rate. Open the page in a normal browser to watch a scenario with a
 live panel: FPS, frame time, 1% low, GPU pass time, live particles, draw calls, objects,
 resolution and adapter. The tests are:
 
 - **Spark fountain**: 25,000 additive sparks from one emitter, three cubes, orbiting camera.
+- **Textured sparks**: 25,000 additive sparks with a star sprite from `game.createTexture()`.
 - **Fireworks (12 emitters)**: 12 emitters x 8,000 capacity (96,000 max); a burst of 8,000 fires
 every 0.22 s at a random spot and color.
 - **Smoke (alpha blend)**: 40,000 large alpha-blended puffs (heavy overdraw).
+- **Smoke (depth-sorted)**: the same 40,000 puffs with `sort: true` (GPU bucket sort, far to near).
 - **Battle scene (mixed)**: 287 shadowed cubes + 3 emitters (90,000 particles) + orbiting camera.
 - **Scale runs** (`10k` ... `2m`): one saturated additive emitter with N sparks in a sphere
 (radius 10), orbiting top-down camera. Two draw calls in total (ground + emitter).
@@ -111,4 +113,28 @@ On this laptop, 2,000,000 additive particles averaged 60.9 FPS (just around the 
 299.4 FPS. The largest visual load is the alpha-blended smoke: 40,000 large puffs at 164.1 FPS,
 because fill rate (overdraw), not particle count, sets the cost there. Run-to-run spread was large
 (10,000 particles: 356-644 FPS; 2,000,000: 53-73 FPS), likely from GPU clock changes and headless
-scheduling, so treat these as a spot check. All 11 scenarios were also checked by screenshot.
+scheduling, so treat these as a spot check. Screenshots were checked for sparks, textured sparks,
+fireworks, smoke, smoke-sorted, battle, 100k, 1m and 2m.
+
+### Depth-sorted smoke
+
+`sort: true` adds a bucket sort with 2048 depth buckets over the live particles. Each frame it
+runs six small compute passes (clear, depth range, count, prefix sum, scatter, gather) and does not
+pad to a power of two, so sorted emitters have the same `max` limit as normal emitters. Particles
+in the same bucket keep an arbitrary order; the bucket width is the depth range divided by 2047.
+Three runs of the `smoke-sorted` scenario:
+
+| Run | Avg FPS | 1% low | ms/frame | GPU pass |
+| --- | --- | --- | --- | --- |
+| 1 | 182.7 | 62.9 | 5.47 | 3.51 ms |
+| 2 | 80.3 | 21.3 | 12.45 | 8.13 ms |
+| 3 | 188.1 | 59.9 | 5.32 | 3.43 ms |
+
+Average 150.4 FPS, against 113.4 FPS for the earlier bitonic sort and 164.1 FPS for the same
+smoke without sorting. In back-to-back runs on the same machine, sorted smoke measured 166.6 vs
+153.5 FPS and 174.1 vs 183.5 FPS, so the sort cost is now close to the run-to-run spread. Sorting
+is opt-in and is meant for alpha-blended emitters where overlap order matters.
+
+The sort order was checked by reading the GPU buffers back: 38,069 live particles, all indices
+unique, depths from 30.70 (first) down to 17.48 (last), and the largest backward depth step was
+0.0064, under one bucket width (0.0065).
