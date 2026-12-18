@@ -1,6 +1,9 @@
 // Demo playground for the docs site. Runs the library straight from source.
 
-import { createGame, Cube, Plane, Sphere, showErrorScreen, type Entity, type Game } from 'better-three-js';
+import {
+  createGame, Cube, Plane, Sphere, showErrorScreen,
+  type CameraRig, type Entity, type Game,
+} from 'better-three-js';
 import { moveCircle, circlesOverlap, type Box } from 'better-three-js/physics';
 import { createAudio } from 'better-three-js/audio';
 import { load, save } from 'better-three-js/save';
@@ -14,8 +17,7 @@ const base = import.meta.env.BASE_URL;
 
 let game!: Game;
 let cleanup: (() => void)[] = [];
-
-const DEFAULT_HINT = 'Drag to look around. The stats box shows frame rate, object count and draw calls.';
+let activeToken = 0;
 
 function resetScene(): void {
   for (const fn of cleanup) fn();
@@ -31,6 +33,16 @@ function resetScene(): void {
     ambient: 0x3a465c,
     shadows: true,
     shadowExtent: 26,
+  });
+}
+
+// Drag on the canvas to orbit a third-person camera around its target.
+function orbit(rig: CameraRig): () => void {
+  return game.onUpdate(() => {
+    const look = game.input.look;
+    if (look.x === 0 && look.y === 0) return;
+    rig.yaw -= look.x * 0.0045;
+    rig.pitch = Math.max(0.08, Math.min(1.25, rig.pitch + look.y * 0.0045));
   });
 }
 
@@ -56,7 +68,8 @@ function demoCube(): void {
   // A child cube: its transform is relative to its parent.
   w.spawn(Cube, { at: [0, 1.35, 0], scale: 0.3, color: 0x4cc9f0, parent: cube });
   cleanup.push(game.onUpdate((dt) => w.turn(cube, dt * 0.8)));
-  game.cameras.thirdPerson([0, 1.1, 0], { distance: 6.5, height: 1.8, yaw: 0.6, pitch: 0.35 });
+  const rig = game.cameras.thirdPerson([0, 1.1, 0], { distance: 6.5, height: 1.8, yaw: 0.6, pitch: 0.35 });
+  cleanup.push(orbit(rig));
   game.stats.show();
 }
 
@@ -70,17 +83,21 @@ function demoTextured(): void {
     w.turn(cube, dt * 0.7);
     w.turn(ball, dt * 1.3, dt * 0.4);
   }));
-  game.cameras.thirdPerson([0.6, 1.1, 0], { distance: 7, height: 2, yaw: 0.5, pitch: 0.35 });
+  const rig = game.cameras.thirdPerson([0.6, 1.1, 0], { distance: 7, height: 2, yaw: 0.5, pitch: 0.35 });
+  cleanup.push(orbit(rig));
   game.stats.show();
 }
 
 async function demoModel(): Promise<void> {
+  const my = activeToken;
   const w = game.world;
   w.spawn(Plane, { at: [0, 0, 0], scale: [20, 1, 20], color: 0x2b3446 });
   const model = await game.loadModel(base + 'sample.gltf');
+  if (my !== activeToken) return; // Another demo was opened while the model loaded.
   const gem = w.spawn(model, { at: [0, 1.7, 0], scale: 1.25 });
   cleanup.push(game.onUpdate((dt) => w.turn(gem, dt * 0.9)));
-  game.cameras.thirdPerson([0, 1.7, 0], { distance: 5.5, height: 1.4, yaw: 0.5, pitch: 0.3 });
+  const rig = game.cameras.thirdPerson([0, 1.7, 0], { distance: 5.5, height: 1.4, yaw: 0.5, pitch: 0.3 });
+  cleanup.push(orbit(rig));
   game.stats.show();
 }
 
@@ -110,6 +127,7 @@ function demoGame(): void {
   const w = game.world;
   const audio = createAudio();
   cleanup.push(() => audio.close());
+  let audioUnlocked = false;
 
   const boxes: Box[] = [];
   w.spawn(Plane, { at: [0, 0, 0], scale: [46, 1, 46], color: 0x223048 });
@@ -161,12 +179,16 @@ function demoGame(): void {
 
   cleanup.push(game.onUpdate((dt) => {
     const mv = game.input.move;
-    if (game.input.pointer.pressed) audio.resume();
+    if (!audioUnlocked && (mv.x !== 0 || mv.y !== 0 || game.input.pointer.pressed || game.input.gamepad.a)) {
+      audioUnlocked = true;
+      audio.resume();
+    }
     const len = Math.hypot(mv.x, mv.y);
     if (len > 0.01) {
       const speed = 8.5;
       const k = (Math.min(1, len) / len) * speed * dt;
-      const r = moveCircle(px, pz, mv.x * k, mv.y * k, playerRadius, boxes);
+      // The camera sits at +Z and looks towards -Z, so forward (W) moves to -Z (up on screen).
+      const r = moveCircle(px, pz, mv.x * k, -mv.y * k, playerRadius, boxes);
       px = Math.max(-21.5, Math.min(21.5, r.x));
       pz = Math.max(-21.5, Math.min(21.5, r.z));
     }
@@ -221,6 +243,7 @@ function switchDemo(key: string): void {
   const demo = demos[key];
   if (!demo) return;
   current = key;
+  activeToken++;
   for (const tab of tabs) tab.classList.toggle('active', tab.dataset.demo === key);
   hintEl.textContent = demo.hint;
   resetScene();
@@ -240,15 +263,18 @@ async function main(): Promise<void> {
   }
   for (const tab of tabs) {
     tab.addEventListener('click', () => {
+      tab.blur(); // keep Space and Enter for the game, not for the tab button
       if (tab.dataset.demo && tab.dataset.demo !== current) switchDemo(tab.dataset.demo);
     });
   }
   game.start();
   const fromHash = location.hash.replace(/^#/, '');
   switchDemo(fromHash in demos ? fromHash : 'cube');
-
-  // A visible hint for the default camera controls.
-  tabs[0]?.setAttribute('title', DEFAULT_HINT);
+  // Hash links, the browser Back button and typed addresses switch demos too.
+  window.addEventListener('hashchange', () => {
+    const key = location.hash.replace(/^#/, '');
+    if (key in demos && key !== current) switchDemo(key);
+  });
 }
 
 void main();

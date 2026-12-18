@@ -786,6 +786,7 @@ var P = class {
 	wz = /* @__PURE__ */ new Float32Array();
 	wq = /* @__PURE__ */ new Float32Array();
 	ws = /* @__PURE__ */ new Float32Array();
+	state = /* @__PURE__ */ new Uint8Array();
 	constructor(e) {
 		this.renderer = e, this.setCapacity(M);
 	}
@@ -851,27 +852,8 @@ var P = class {
 	sync() {
 		if (!this.dirty) return;
 		let e = this.next;
-		for (let t = 0; t < e; t++) {
-			if (!this.alive[t]) continue;
-			let e = this.px[t], n = this.py[t], r = this.pz[t], i = this.qx[t], a = this.qy[t], o = this.qz[t], s = this.qw[t], c = this.sx[t], l = this.sy[t], u = this.sz[t], d = this.parent[t];
-			if (d >= 0 && this.alive[d]) {
-				let t = [
-					this.wq[d * 4],
-					this.wq[d * 4 + 1],
-					this.wq[d * 4 + 2],
-					this.wq[d * 4 + 3]
-				], f = this.ws[d * 3], m = this.ws[d * 3 + 1], g = this.ws[d * 3 + 2], _ = h(t, e * f, n * m, r * g);
-				e = this.wx[d] + _[0], n = this.wy[d] + _[1], r = this.wz[d] + _[2];
-				let v = p(t, [
-					i,
-					a,
-					o,
-					s
-				]);
-				i = v[0], a = v[1], o = v[2], s = v[3], c *= f, l *= m, u *= g;
-			}
-			this.wx[t] = e, this.wy[t] = n, this.wz[t] = r, this.wq[t * 4] = i, this.wq[t * 4 + 1] = a, this.wq[t * 4 + 2] = o, this.wq[t * 4 + 3] = s, this.ws[t * 3] = c, this.ws[t * 3 + 1] = l, this.ws[t * 3 + 2] = u;
-		}
+		this.state.fill(0, 0, e);
+		for (let t = 0; t < e; t++) this.alive[t] && this.resolve(t);
 		for (let e of this.renderer.batches) {
 			let t = e.entities;
 			t.length > 0 && this.renderer.reserveBatch(e, t.length);
@@ -886,6 +868,43 @@ var P = class {
 		}
 		this.dirty = !1;
 	}
+	resolve(e) {
+		let t = this.state[e];
+		if (t === 2) return;
+		if (t === 1) this.parent[e] = -1;
+		else {
+			this.state[e] = 1;
+			let t = this.parent[e];
+			t >= 0 && t < this.cap && this.alive[t] && this.resolve(t);
+		}
+		let n = this.px[e], r = this.py[e], i = this.pz[e], a = this.qx[e], o = this.qy[e], s = this.qz[e], c = this.qw[e], l = this.sx[e], u = this.sy[e], d = this.sz[e], f = this.parent[e];
+		if (f >= 0 && f < this.cap && this.alive[f] && f !== e) {
+			let e = [
+				this.wq[f * 4],
+				this.wq[f * 4 + 1],
+				this.wq[f * 4 + 2],
+				this.wq[f * 4 + 3]
+			], t = this.ws[f * 3], m = this.ws[f * 3 + 1], g = this.ws[f * 3 + 2], _ = h(e, n * t, r * m, i * g);
+			n = this.wx[f] + _[0], r = this.wy[f] + _[1], i = this.wz[f] + _[2];
+			let v = p(e, [
+				a,
+				o,
+				s,
+				c
+			]);
+			a = v[0], o = v[1], s = v[2], c = v[3], l *= t, u *= m, d *= g;
+		}
+		this.wx[e] = n, this.wy[e] = r, this.wz[e] = i, this.wq[e * 4] = a, this.wq[e * 4 + 1] = o, this.wq[e * 4 + 2] = s, this.wq[e * 4 + 3] = c, this.ws[e * 3] = l, this.ws[e * 3 + 1] = u, this.ws[e * 3 + 2] = d, this.state[e] = 2;
+	}
+	wouldCycle(e, t) {
+		let n = t, r = 0;
+		for (; n >= 0;) {
+			if (n === e) return !0;
+			if (n >= this.cap || !this.alive[n]) return !1;
+			if (n = this.parent[n], ++r > this.cap) return !0;
+		}
+		return !1;
+	}
 	applyOptions(e, t, n) {
 		if (t.at && (this.px[e] = t.at[0], this.py[e] = t.at[1], this.pz[e] = t.at[2]), t.rot) {
 			let n = m(t.rot[0], t.rot[1], t.rot[2]);
@@ -897,13 +916,16 @@ var P = class {
 			let t = S(r);
 			this.cr[e] = t[0], this.cg[e] = t[1], this.cb[e] = t[2], this.ca[e] = t[3];
 		}
-		t.visible !== void 0 && (this.visible[e] = +!!t.visible), t.parent !== void 0 && (this.parent[e] = t.parent);
+		if (t.visible !== void 0 && (this.visible[e] = +!!t.visible), t.parent !== void 0) {
+			let n = t.parent;
+			n < 0 ? this.parent[e] = -1 : n < this.cap && n !== e && !this.wouldCycle(e, n) && (this.parent[e] = n);
+		}
 	}
 	resetEntity(e) {
 		this.px[e] = 0, this.py[e] = 0, this.pz[e] = 0, this.qx[e] = 0, this.qy[e] = 0, this.qz[e] = 0, this.qw[e] = 1, this.sx[e] = 1, this.sy[e] = 1, this.sz[e] = 1, this.cr[e] = 1, this.cg[e] = 1, this.cb[e] = 1, this.ca[e] = 1, this.parent[e] = -1, this.visible[e] = 1, this.alive[e] = 0, this.batchId[e] = -1, this.slot[e] = -1;
 	}
 	setCapacity(e) {
-		this.cap = e, this.px = N(this.px, e, (e) => new Float32Array(e)), this.py = N(this.py, e, (e) => new Float32Array(e)), this.pz = N(this.pz, e, (e) => new Float32Array(e)), this.qx = N(this.qx, e, (e) => new Float32Array(e)), this.qy = N(this.qy, e, (e) => new Float32Array(e)), this.qz = N(this.qz, e, (e) => new Float32Array(e)), this.qw = N(this.qw, e, (e) => new Float32Array(e)), this.sx = N(this.sx, e, (e) => new Float32Array(e)), this.sy = N(this.sy, e, (e) => new Float32Array(e)), this.sz = N(this.sz, e, (e) => new Float32Array(e)), this.cr = N(this.cr, e, (e) => new Float32Array(e)), this.cg = N(this.cg, e, (e) => new Float32Array(e)), this.cb = N(this.cb, e, (e) => new Float32Array(e)), this.ca = N(this.ca, e, (e) => new Float32Array(e)), this.parent = N(this.parent, e, (e) => new Int32Array(e)), this.visible = N(this.visible, e, (e) => new Uint8Array(e)), this.alive = N(this.alive, e, (e) => new Uint8Array(e)), this.batchId = N(this.batchId, e, (e) => new Int32Array(e)), this.slot = N(this.slot, e, (e) => new Int32Array(e)), this.wx = N(this.wx, e, (e) => new Float32Array(e)), this.wy = N(this.wy, e, (e) => new Float32Array(e)), this.wz = N(this.wz, e, (e) => new Float32Array(e)), this.wq = N(this.wq, e * 4, (e) => new Float32Array(e)), this.ws = N(this.ws, e * 3, (e) => new Float32Array(e));
+		this.cap = e, this.px = N(this.px, e, (e) => new Float32Array(e)), this.py = N(this.py, e, (e) => new Float32Array(e)), this.pz = N(this.pz, e, (e) => new Float32Array(e)), this.qx = N(this.qx, e, (e) => new Float32Array(e)), this.qy = N(this.qy, e, (e) => new Float32Array(e)), this.qz = N(this.qz, e, (e) => new Float32Array(e)), this.qw = N(this.qw, e, (e) => new Float32Array(e)), this.sx = N(this.sx, e, (e) => new Float32Array(e)), this.sy = N(this.sy, e, (e) => new Float32Array(e)), this.sz = N(this.sz, e, (e) => new Float32Array(e)), this.cr = N(this.cr, e, (e) => new Float32Array(e)), this.cg = N(this.cg, e, (e) => new Float32Array(e)), this.cb = N(this.cb, e, (e) => new Float32Array(e)), this.ca = N(this.ca, e, (e) => new Float32Array(e)), this.parent = N(this.parent, e, (e) => new Int32Array(e)), this.visible = N(this.visible, e, (e) => new Uint8Array(e)), this.alive = N(this.alive, e, (e) => new Uint8Array(e)), this.batchId = N(this.batchId, e, (e) => new Int32Array(e)), this.slot = N(this.slot, e, (e) => new Int32Array(e)), this.wx = N(this.wx, e, (e) => new Float32Array(e)), this.wy = N(this.wy, e, (e) => new Float32Array(e)), this.wz = N(this.wz, e, (e) => new Float32Array(e)), this.wq = N(this.wq, e * 4, (e) => new Float32Array(e)), this.ws = N(this.ws, e * 3, (e) => new Float32Array(e)), this.state = N(this.state, e, (e) => new Uint8Array(e));
 	}
 }, F = class {
 	world;
@@ -1190,6 +1212,7 @@ var z = class {
 	loop;
 	updates = [];
 	pixelRatio;
+	ownsCanvas;
 	modelCache = /* @__PURE__ */ new Map();
 	clear = [
 		.05,
@@ -1199,8 +1222,13 @@ var z = class {
 	];
 	time = 0;
 	disposed = !1;
-	constructor(e, t, n = {}) {
-		this.canvas = t, this.renderer = new j(e), this.world = new P(this.renderer), this.cameras = new F(this.world), n.fov !== void 0 && (this.cameras.rig.fov = n.fov), n.background !== void 0 && this.background(n.background), this.input = new z(t), this.stats = new B(), this.pixelRatio = n.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2), this.loop = new V((e) => this.update(e), (e) => this.frame(e), n.fixedStep ?? 1 / 60);
+	cssW = 0;
+	cssH = 0;
+	lastAttrW = 0;
+	lastAttrH = 0;
+	cssLocked = !1;
+	constructor(e, t, n = {}, r = !1) {
+		this.canvas = t, this.ownsCanvas = r, this.renderer = new j(e), this.world = new P(this.renderer), this.cameras = new F(this.world), n.fov !== void 0 && (this.cameras.rig.fov = n.fov), n.background !== void 0 && this.background(n.background), this.input = new z(t), this.stats = new B(), this.pixelRatio = n.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2), this.loop = new V((e) => this.update(e), (e) => this.frame(e), n.fixedStep ?? 1 / 60);
 	}
 	get isRunning() {
 		return this.loop.isRunning;
@@ -1234,7 +1262,7 @@ var z = class {
 		this.loop.stop();
 	}
 	dispose() {
-		this.disposed || (this.disposed = !0, this.loop.stop(), this.input.dispose(), this.stats.dispose(), this.renderer.destroy());
+		this.disposed || (this.disposed = !0, this.loop.stop(), this.input.dispose(), this.stats.dispose(), this.renderer.destroy(), this.renderer.device.destroy(), this.ownsCanvas && this.canvas.remove());
 	}
 	update(e) {
 		this.time += e, this.input.update(e);
@@ -1247,20 +1275,22 @@ var z = class {
 		this.renderer.writeCamera(t.eye, t.focus, t.fov * Math.PI / 180, t.near, t.far), this.renderer.render(this.clear), this.stats.tick(e, this.world.count, this.renderer.drawCalls);
 	}
 	resize() {
-		let e = this.canvas.getBoundingClientRect(), t = this.pixelRatio, n = Math.max(1, Math.round((e.width || this.canvas.width || 640) * t)), r = Math.max(1, Math.round((e.height || this.canvas.height || 360) * t));
-		(this.canvas.width !== n || this.canvas.height !== r) && (this.canvas.width = n, this.canvas.height = r), this.renderer.resize(n, r);
+		let e = this.canvas.getBoundingClientRect(), t = e.width, n = e.height;
+		!this.cssLocked && this.lastAttrW > 0 && this.cssW > 0 && Math.abs(t - this.lastAttrW) < 1 && Math.abs(n - this.lastAttrH) < 1 && (Math.abs(t - this.cssW) >= 1 || Math.abs(n - this.cssH) >= 1) && (this.cssLocked = !0, this.canvas.style.width = `${this.cssW}px`, this.canvas.style.height = `${this.cssH}px`, t = this.cssW, n = this.cssH), t > 0 && n > 0 && (this.cssW = t, this.cssH = n);
+		let r = this.pixelRatio, i = Math.max(1, Math.round((t || this.canvas.width || 640) * r)), a = Math.max(1, Math.round((n || this.canvas.height || 360) * r));
+		(this.canvas.width !== i || this.canvas.height !== a) && (this.canvas.width = i, this.canvas.height = a), this.lastAttrW = i, this.lastAttrH = a, this.renderer.resize(i, a);
 	}
 };
 async function U(e = {}) {
-	let t;
+	let t, n = !1;
 	if (e.canvas instanceof HTMLCanvasElement) t = e.canvas;
 	else if (typeof e.canvas == "string") {
 		let n = document.querySelector(e.canvas);
 		if (!(n instanceof HTMLCanvasElement)) throw Error(`Canvas not found: ${e.canvas}`);
 		t = n;
-	} else t = document.createElement("canvas"), t.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;display:block;", document.body.appendChild(t);
-	return new H(await u(t), t, e);
+	} else t = document.createElement("canvas"), t.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;display:block;", document.body.appendChild(t), n = !0;
+	return new H(await u(t), t, e, n);
 }
-export { n as Cube, H as Game, e as Plane, i as Sphere, c as WebGPUUnsupportedError, U as createGame, o as createMesh, l as hasWebGPU, s as loadGLTF, r as parseGLTF, d as showErrorScreen, a as toModel };
+export { F as Cameras, n as Cube, H as Game, e as Plane, i as Sphere, c as WebGPUUnsupportedError, P as World, f as clamp, U as createGame, o as createMesh, x as frustumPlanes, l as hasWebGPU, s as loadGLTF, y as mat4LookAt, b as mat4Multiply, v as mat4Ortho, _ as mat4Perspective, r as parseGLTF, m as quatFromEuler, p as quatMul, h as quatRotate, d as showErrorScreen, a as toModel };
 
 //# sourceMappingURL=index.js.map

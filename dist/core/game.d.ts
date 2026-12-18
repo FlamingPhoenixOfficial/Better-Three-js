@@ -26,11 +26,17 @@ export declare class Game {
     private readonly loop;
     private readonly updates;
     private readonly pixelRatio;
+    private readonly ownsCanvas;
     private readonly modelCache;
     private clear;
     private time;
     private disposed;
-    constructor(gpu: GPU, canvas: HTMLCanvasElement, options?: GameOptions);
+    private cssW;
+    private cssH;
+    private lastAttrW;
+    private lastAttrH;
+    private cssLocked;
+    constructor(gpu: GPU, canvas: HTMLCanvasElement, options?: GameOptions, ownsCanvas?: boolean);
     get isRunning(): boolean;
     /** Add a game logic function. It runs at the fixed step. Returns a function that removes it. */
     onUpdate(fn: UpdateFn): () => void;

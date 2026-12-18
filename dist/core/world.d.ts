@@ -45,6 +45,7 @@ export declare class World {
     private wz;
     private wq;
     private ws;
+    private state;
     constructor(renderer: Renderer);
     /** Number of live entities. */
     get count(): number;
@@ -68,6 +69,8 @@ export declare class World {
     clear(): void;
     /** Copy updated transforms and colors to the GPU. Called by the game each frame. */
     sync(): void;
+    private resolve;
+    private wouldCycle;
     private applyOptions;
     private resetEntity;
     private setCapacity;

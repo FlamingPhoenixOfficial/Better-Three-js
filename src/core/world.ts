@@ -61,6 +61,8 @@ export class World {
   private wz = new Float32Array(0);
   private wq = new Float32Array(0);
   private ws = new Float32Array(0);
+  // 0 = not resolved, 1 = resolving (parent chain), 2 = resolved. Used by sync().
+  private state = new Uint8Array(0);
 
   constructor(private readonly renderer: Renderer) {
     this.setCapacity(INITIAL_CAPACITY);
@@ -190,33 +192,9 @@ export class World {
   sync(): void {
     if (!this.dirty) return;
     const n = this.next;
+    this.state.fill(0, 0, n);
     for (let i = 0; i < n; i++) {
-      if (!this.alive[i]) continue;
-      let tx = this.px[i], ty = this.py[i], tz = this.pz[i];
-      let qx = this.qx[i], qy = this.qy[i], qz = this.qz[i], qw = this.qw[i];
-      let sx = this.sx[i], sy = this.sy[i], sz = this.sz[i];
-      const p = this.parent[i];
-      if (p >= 0 && this.alive[p]) {
-        const pq: Quat = [this.wq[p * 4], this.wq[p * 4 + 1], this.wq[p * 4 + 2], this.wq[p * 4 + 3]];
-        const psx = this.ws[p * 3], psy = this.ws[p * 3 + 1], psz = this.ws[p * 3 + 2];
-        const r = quatRotate(pq, tx * psx, ty * psy, tz * psz);
-        tx = this.wx[p] + r[0];
-        ty = this.wy[p] + r[1];
-        tz = this.wz[p] + r[2];
-        const q = quatMul(pq, [qx, qy, qz, qw]);
-        qx = q[0]; qy = q[1]; qz = q[2]; qw = q[3];
-        sx *= psx; sy *= psy; sz *= psz;
-      }
-      this.wx[i] = tx;
-      this.wy[i] = ty;
-      this.wz[i] = tz;
-      this.wq[i * 4] = qx;
-      this.wq[i * 4 + 1] = qy;
-      this.wq[i * 4 + 2] = qz;
-      this.wq[i * 4 + 3] = qw;
-      this.ws[i * 3] = sx;
-      this.ws[i * 3 + 1] = sy;
-      this.ws[i * 3 + 2] = sz;
+      if (this.alive[i]) this.resolve(i);
     }
     for (const batch of this.renderer.batches) {
       const ents = batch.entities;
@@ -242,6 +220,60 @@ export class World {
       this.renderer.uploadBatch(batch, count);
     }
     this.dirty = false;
+  }
+
+  // Compute world transforms of entity i, resolving its parent chain first.
+  // This works for any spawn order (a child may have a lower id than its parent).
+  private resolve(i: number): void {
+    const st = this.state[i];
+    if (st === 2) return;
+    if (st === 1) {
+      // A loop in the parent chain. Cut it so the transform stays finite.
+      this.parent[i] = -1;
+    } else {
+      this.state[i] = 1;
+      const p0 = this.parent[i];
+      if (p0 >= 0 && p0 < this.cap && this.alive[p0]) this.resolve(p0);
+    }
+    let tx = this.px[i], ty = this.py[i], tz = this.pz[i];
+    let qx = this.qx[i], qy = this.qy[i], qz = this.qz[i], qw = this.qw[i];
+    let sx = this.sx[i], sy = this.sy[i], sz = this.sz[i];
+    const p = this.parent[i];
+    if (p >= 0 && p < this.cap && this.alive[p] && p !== i) {
+      const pq: Quat = [this.wq[p * 4], this.wq[p * 4 + 1], this.wq[p * 4 + 2], this.wq[p * 4 + 3]];
+      const psx = this.ws[p * 3], psy = this.ws[p * 3 + 1], psz = this.ws[p * 3 + 2];
+      const r = quatRotate(pq, tx * psx, ty * psy, tz * psz);
+      tx = this.wx[p] + r[0];
+      ty = this.wy[p] + r[1];
+      tz = this.wz[p] + r[2];
+      const q = quatMul(pq, [qx, qy, qz, qw]);
+      qx = q[0]; qy = q[1]; qz = q[2]; qw = q[3];
+      sx *= psx; sy *= psy; sz *= psz;
+    }
+    this.wx[i] = tx;
+    this.wy[i] = ty;
+    this.wz[i] = tz;
+    this.wq[i * 4] = qx;
+    this.wq[i * 4 + 1] = qy;
+    this.wq[i * 4 + 2] = qz;
+    this.wq[i * 4 + 3] = qw;
+    this.ws[i * 3] = sx;
+    this.ws[i * 3 + 1] = sy;
+    this.ws[i * 3 + 2] = sz;
+    this.state[i] = 2;
+  }
+
+  // True when making `parent` the parent of `id` would create a loop.
+  private wouldCycle(id: number, parent: number): boolean {
+    let p = parent;
+    let guard = 0;
+    while (p >= 0) {
+      if (p === id) return true;
+      if (p >= this.cap || !this.alive[p]) return false;
+      p = this.parent[p];
+      if (++guard > this.cap) return true;
+    }
+    return false;
   }
 
   private applyOptions(id: Entity, opts: SpawnOptions, fallbackColor: Color | undefined): void {
@@ -275,7 +307,11 @@ export class World {
       this.ca[id] = c[3];
     }
     if (opts.visible !== undefined) this.visible[id] = opts.visible ? 1 : 0;
-    if (opts.parent !== undefined) this.parent[id] = opts.parent;
+    if (opts.parent !== undefined) {
+      const p = opts.parent;
+      if (p < 0) this.parent[id] = -1;
+      else if (p < this.cap && p !== id && !this.wouldCycle(id, p)) this.parent[id] = p;
+    }
   }
 
   private resetEntity(id: number): void {
@@ -316,5 +352,6 @@ export class World {
     this.wz = resized(this.wz, cap, (n) => new Float32Array(n));
     this.wq = resized(this.wq, cap * 4, (n) => new Float32Array(n));
     this.ws = resized(this.ws, cap * 3, (n) => new Float32Array(n));
+    this.state = resized(this.state, cap, (n) => new Uint8Array(n));
   }
 }

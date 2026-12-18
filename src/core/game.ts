@@ -35,13 +35,21 @@ export class Game {
   private readonly loop: Loop;
   private readonly updates: UpdateFn[] = [];
   private readonly pixelRatio: number;
+  private readonly ownsCanvas: boolean;
   private readonly modelCache = new Map<string, Promise<Model>>();
   private clear: [number, number, number, number] = [0.05, 0.065, 0.09, 1];
   private time = 0;
   private disposed = false;
+  // Canvas sizing state (see resize()).
+  private cssW = 0;
+  private cssH = 0;
+  private lastAttrW = 0;
+  private lastAttrH = 0;
+  private cssLocked = false;
 
-  constructor(gpu: GPU, canvas: HTMLCanvasElement, options: GameOptions = {}) {
+  constructor(gpu: GPU, canvas: HTMLCanvasElement, options: GameOptions = {}, ownsCanvas = false) {
     this.canvas = canvas;
+    this.ownsCanvas = ownsCanvas;
     this.renderer = new Renderer(gpu);
     this.world = new World(this.renderer);
     this.cameras = new Cameras(this.world);
@@ -113,6 +121,8 @@ export class Game {
     this.input.dispose();
     this.stats.dispose();
     this.renderer.destroy();
+    this.renderer.device.destroy();
+    if (this.ownsCanvas) this.canvas.remove();
   }
 
   private update(dt: number): void {
@@ -133,13 +143,33 @@ export class Game {
 
   private resize(): void {
     const rect = this.canvas.getBoundingClientRect();
+    let cssW = rect.width;
+    let cssH = rect.height;
+    // A canvas with no CSS size takes its layout size from the width/height attributes.
+    // Changing those attributes then changes the layout again, and the canvas grows
+    // every frame. If that happens, lock the CSS size to the size the author gave.
+    if (!this.cssLocked && this.lastAttrW > 0 && this.cssW > 0 &&
+        Math.abs(cssW - this.lastAttrW) < 1 && Math.abs(cssH - this.lastAttrH) < 1 &&
+        (Math.abs(cssW - this.cssW) >= 1 || Math.abs(cssH - this.cssH) >= 1)) {
+      this.cssLocked = true;
+      this.canvas.style.width = `${this.cssW}px`;
+      this.canvas.style.height = `${this.cssH}px`;
+      cssW = this.cssW;
+      cssH = this.cssH;
+    }
+    if (cssW > 0 && cssH > 0) {
+      this.cssW = cssW;
+      this.cssH = cssH;
+    }
     const dpr = this.pixelRatio;
-    const w = Math.max(1, Math.round((rect.width || this.canvas.width || 640) * dpr));
-    const h = Math.max(1, Math.round((rect.height || this.canvas.height || 360) * dpr));
+    const w = Math.max(1, Math.round((cssW || this.canvas.width || 640) * dpr));
+    const h = Math.max(1, Math.round((cssH || this.canvas.height || 360) * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
     }
+    this.lastAttrW = w;
+    this.lastAttrH = h;
     this.renderer.resize(w, h);
   }
 }
@@ -147,6 +177,7 @@ export class Game {
 /** Start a game. Makes a full-window canvas if you do not pass one. */
 export async function createGame(options: GameOptions = {}): Promise<Game> {
   let canvas: HTMLCanvasElement;
+  let ownsCanvas = false;
   if (options.canvas instanceof HTMLCanvasElement) {
     canvas = options.canvas;
   } else if (typeof options.canvas === 'string') {
@@ -157,7 +188,8 @@ export async function createGame(options: GameOptions = {}): Promise<Game> {
     canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;';
     document.body.appendChild(canvas);
+    ownsCanvas = true;
   }
   const gpu = await initGPU(canvas);
-  return new Game(gpu, canvas, options);
+  return new Game(gpu, canvas, options, ownsCanvas);
 }
