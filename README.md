@@ -84,6 +84,7 @@ import { parseGLTF, loadGLTF, toModel } from 'better-three-js/gltf';
 
 - Docs site and live playground: https://flamingphoenixofficial.github.io/Better-Three-js/
 - The playground runs the library from source: spinning cube, textured cube, glTF model, 50,000 instanced cubes, and a small top-down game.
+- Benchmark numbers and method: [BENCHMARKS.md](./BENCHMARKS.md)
 
 ## Limits in 0.1
 
@@ -101,6 +102,9 @@ npm run typecheck
 npm run build          # dist/ (ES modules + .d.ts)
 npm run check:size     # fails if the core passes 30 KB gzip
 npm test               # tests of the built files
+npm run bench          # 50,000-cube speed test vs three.js (needs Chrome)
+npm run bench:size     # small-app bundle size vs three.js
+npm run bench:lines    # top-down sample line count vs a three.js version
 npm run build:site     # site/dist
 npm run release -- 0.1.0   # build, commit dist/, create tag v0.1.0 (then: git push --follow-tags)
 ```

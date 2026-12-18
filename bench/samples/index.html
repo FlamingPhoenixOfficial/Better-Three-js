@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Top-down sample</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1420; color: #e8eefc; font-family: system-ui, sans-serif; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+      #hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); font-weight: 700; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud"></div>
+    <script type="module">
+      const engine = new URLSearchParams(location.search).get('engine') === 'three' ? 'three' : 'b3';
+      if (engine === 'three') await import('./three-topdown.js');
+      else await import('./b3-topdown.js');
+    </script>
+  </body>
+</html>

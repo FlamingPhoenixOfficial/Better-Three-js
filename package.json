@@ -4,7 +4,7 @@
   "description": "A small, fast, WebGPU-first 3D game library for the web, built from scratch.",
   "license": "MIT",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": ["./bench/samples/*.js"],
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -45,12 +45,17 @@
     "typecheck": "tsc --noEmit",
     "check:size": "node scripts/check-size.mjs",
     "test": "node --test tests/",
+    "bench": "node bench/run.mjs",
+    "bench:size": "node bench/size.mjs",
+    "bench:lines": "node bench/lines.mjs",
     "prepare": "npm run build",
     "release": "node scripts/release.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
     "@webgpu/types": "^0.1.74",
+    "three": "^0.187.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   }

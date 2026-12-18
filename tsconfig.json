@@ -22,5 +22,5 @@
     "verbatimModuleSyntax": true,
     "noEmit": true
   },
-  "include": ["src", "site/src", "vite.config.ts", "vite.site.config.ts"]
+  "include": ["src", "site/src", "bench/src", "vite.config.ts", "vite.site.config.ts", "vite.bench.config.ts"]
 }
