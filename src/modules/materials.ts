@@ -17,7 +17,7 @@ export interface MaterialSamplerSlot {
 
 export interface ShaderMaterialDescriptor extends ShaderCompileOptions {
   code: string;
-  format: GPUTextureFormat;
+  format?: GPUTextureFormat;
   vertexEntryPoint?: string;
   fragmentEntryPoint?: string;
   vertexBuffers?: GPUVertexBufferLayout[];
@@ -35,7 +35,6 @@ function alignTo(value: number, alignment: number): number {
 
 function validateDescriptor(descriptor: ShaderMaterialDescriptor): void {
   if (!descriptor.code.trim()) throw new TypeError('Material WGSL source must not be empty.');
-  if (!descriptor.format) throw new TypeError('A material target format is required.');
   const uniformSize = descriptor.uniformSize ?? 256;
   if (!Number.isInteger(uniformSize) || uniformSize < 16) {
     throw new RangeError('uniformSize must be an integer of at least 16 bytes.');
@@ -95,7 +94,7 @@ export class MaterialSystem {
     entries.sort((a, b) => a.binding - b.binding);
     const key = JSON.stringify({
       code: descriptor.code,
-      format: descriptor.format,
+      format: descriptor.format ?? this.format,
       vertexEntryPoint: descriptor.vertexEntryPoint ?? 'vs',
       fragmentEntryPoint: descriptor.fragmentEntryPoint ?? 'fs',
       vertexBuffers: descriptor.vertexBuffers ?? [],
