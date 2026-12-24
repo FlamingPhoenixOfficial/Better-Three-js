@@ -372,7 +372,7 @@ Sphere, box and cone spawn distributions are available; cone direction is aligne
 
 ### Nanite-style virtual geometry
 
-`game.nanite(mesh, options)` turns a high-detail mesh into clusters and a chain of simpler LOD levels (vertex clustering). Each frame a compute shader culls clusters against the camera frustum and picks the coarsest LOD whose world-space error stays under `errorThreshold` pixels. Then one indirect draw paints every visible cluster. All geometry sits in storage buffers, so no vertex or index buffers are bound.
+`game.nanite(mesh, options)` turns a high-detail mesh into clusters and a chain of simpler LOD levels (vertex clustering). The error of each LOD level is the largest real vertex displacement from the full-detail mesh, tracked per vertex, and levels are picked to land close to the target triangle ratio. Each frame a compute shader culls clusters against the camera frustum and picks the coarsest LOD whose world-space error stays under `errorThreshold` pixels. Then one indirect draw paints every visible cluster. All geometry sits in storage buffers, so no vertex or index buffers are bound.
 
 ```ts
 const shell = game.nanite(createMesh('Shell', geometry), {
@@ -390,7 +390,7 @@ shell.set({ rot: [0.18, angle, 0] }); // move, rotate, scale, recolor or hide
 
 `buildNaniteMesh(geometry, options)` exposes the pure CPU clustering/LOD builder for tests or pre-baking. Nanite clusters render depth into the shadow map with a matching shadow pipeline, so they receive shadows and cast shadows onto other geometry. The built-in Nanite shader shades with the scene light, ambient light and shadow map, and uses the one tint color. Geometry is static (no skinning or morph targets). Simplification uses seam-aware vertex clustering: vertices weld only with vertices they share a triangle edge with inside the same grid cell, so duplicated vertices at UV seams and hard edges stay separate and keep their own normals and UVs. Smooth areas still average per cell. Each Nanite object costs one compute pass and one draw call.
 
-Set `debugLod: true` (or call `shell.set({ debugLod: true })`) to color each cluster by its chosen LOD level: green for full detail, then yellow, orange, red, magenta and blue for coarser levels. The docs site Nanite demo has a "LOD colors" button for this. The demo has 37,632 triangles and 4 LOD levels, and the camera moves in and out to show LOD switches.
+Set `debugLod: true` (or call `shell.set({ debugLod: true })`) to color each cluster by its chosen LOD level: green for full detail, then yellow, orange, red, magenta and blue for coarser levels. The docs site Nanite demo has a "LOD colors" button for this. The demo has 37,632 triangles, 4 LOD levels (37,632 / 18,744 / 9,175 / 4,423), `errorThreshold: 3.5` pixels and a camera that moves from distance 4 to 31: near is green, then yellow, orange and red as it moves out. Clusters switch one patch at a time, so the change is gradual.
 
 ### Animation and spatial queries
 

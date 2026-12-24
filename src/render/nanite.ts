@@ -16,7 +16,7 @@ const PARAM_FLOATS = 32;
 const PARAM_BYTES = PARAM_FLOATS * 4;
 const WORKGROUP = 64;
 const MAX_LEVELS = 6;
-const CELL_STEPS = [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+const MAX_CELLS = 64;
 
 export interface NaniteBuildOptions {
   /** Max triangles per cluster (8 to 256). Default 64. */
@@ -52,6 +52,11 @@ interface LevelMesh {
   indices: Uint32Array;
 }
 
+interface SimplifyResult extends LevelMesh {
+  /** Per-vertex upper bound on the distance from the full-detail position, in world units. */
+  bound: Float32Array;
+}
+
 interface Bounds {
   cx: number;
   cy: number;
@@ -82,7 +87,7 @@ function meshBounds(vertices: Float32Array): Bounds {
  * same grid cell. Duplicated vertices at UV seams or hard edges never share a
  * triangle, so their separate normals and UVs survive simplification.
  */
-function simplify(src: LevelMesh, cells: number, bounds: Bounds): LevelMesh {
+function simplify(src: LevelMesh, srcBound: Float32Array, cells: number, bounds: Bounds): SimplifyResult {
   const { cx, cy, cz, extent } = bounds;
   const count = src.vertices.length / VERTEX_FLOATS;
   const cellKey = new Int32Array(count);
@@ -159,6 +164,22 @@ function simplify(src: LevelMesh, cells: number, bounds: Bounds): LevelMesh {
     vertices[o + 6] = acc[a + 6] * inv;
     vertices[o + 7] = acc[a + 7] * inv;
   }
+  // Per-vertex error bound: the old bound of each welded vertex plus the
+  // distance it moved this step. This tracks error to the full-detail mesh
+  // without adding the worst-case step of one region to every other region.
+  const bound = new Float32Array(newCount);
+  for (let v = 0; v < count; v++) {
+    const n = oldToNew[v];
+    const so = v * VERTEX_FLOATS;
+    const no = n * VERTEX_FLOATS;
+    const d = Math.hypot(
+      src.vertices[so] - vertices[no],
+      src.vertices[so + 1] - vertices[no + 1],
+      src.vertices[so + 2] - vertices[no + 2],
+    );
+    const b = srcBound[v] + d;
+    if (b > bound[n]) bound[n] = b;
+  }
   const indices: number[] = [];
   for (let t = 0; t < tris; t++) {
     const a = oldToNew[src.indices[t * 3]];
@@ -167,7 +188,7 @@ function simplify(src: LevelMesh, cells: number, bounds: Bounds): LevelMesh {
     if (a === b || b === c || a === c) continue;
     indices.push(a, b, c);
   }
-  return { vertices, indices: Uint32Array.from(indices) };
+  return { vertices, indices: Uint32Array.from(indices), bound };
 }
 
 function morton3(x: number, y: number, z: number): number {
@@ -211,40 +232,37 @@ export function buildNaniteMesh(geometry: GeometryData, options: NaniteBuildOpti
   const sourceTris = indices.length / 3;
 
   // Build the LOD chain: level 0 is the full mesh, each next level is coarser.
+  // Cells are binary-searched for the triangle count closest to the target, so
+  // levels shrink and their errors grow at an even pace.
   const levelMeshes: LevelMesh[] = [{ vertices, indices }];
+  const levelBounds: Float32Array[] = [new Float32Array(vertexCount)];
   const levelErrors: number[] = [0];
   for (let l = 1; l < levels; l++) {
     const prev = levelMeshes[l - 1];
+    const prevBound = levelBounds[l - 1];
     const prevTris = prev.indices.length / 3;
     if (prevTris <= 8) break;
     const target = Math.max(4, Math.floor(prevTris * ratio));
-    let best: LevelMesh | null = null;
-    let bestCells = 0;
-    let bestTris = -1;
-    let above: LevelMesh | null = null;
-    let aboveCells = 0;
-    let aboveTris = Infinity;
-    for (const cells of CELL_STEPS) {
-      const m = simplify(prev, cells, bounds);
+    let best: SimplifyResult | null = null;
+    let bestScore = Infinity;
+    let lo = 2, hi = MAX_CELLS;
+    while (lo <= hi) {
+      const cells = Math.floor((lo + hi) / 2);
+      const m = simplify(prev, prevBound, cells, bounds);
       const t = m.indices.length / 3;
-      if (t === 0) continue;
-      if (t <= target && t > bestTris) {
-        best = m; bestCells = cells; bestTris = t;
+      if (t > 4 && t < prevTris) {
+        const score = Math.abs(Math.log(t / target));
+        if (score < bestScore) { best = m; bestScore = score; }
       }
-      if (t > target && t < aboveTris) {
-        above = m; aboveCells = cells; aboveTris = t;
-      }
-      if (t >= target && best && bestTris >= target * 0.6) break;
+      if (t > target) hi = cells - 1;
+      else if (t < target) lo = cells + 1;
+      else break;
     }
-    const chosen = best ?? above;
-    const cellsUsed = best ? bestCells : aboveCells;
-    if (!chosen) break;
-    const tris = chosen.indices.length / 3;
-    if (tris <= 4 || tris >= prevTris) break;
-    // Conservative error: a welded vertex can move by up to about one cell diagonal.
-    const cellWorld = (2 * bounds.extent) / cellsUsed;
-    const err = Math.max(levelErrors[l - 1] * 1.5, cellWorld * 0.75);
-    levelMeshes.push(chosen);
+    if (!best) break;
+    let err = 0;
+    for (let i = 0; i < best.bound.length; i++) if (best.bound[i] > err) err = best.bound[i];
+    levelMeshes.push(best);
+    levelBounds.push(best.bound);
     levelErrors.push(err);
   }
 

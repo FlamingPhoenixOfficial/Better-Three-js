@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.7 - 2026-12-24
+
+- Nanite LOD error is now measured as real per-vertex displacement from the full-detail mesh, and LOD levels are chosen by binary search for the triangle count closest to the target ratio. Levels now shrink at an even pace with smaller error steps.
+- The Nanite demo uses `errorThreshold: 3.5` pixels and a wider camera path, so near views stay at full detail while mid and far views move smoothly through yellow, orange and red.
+
 ## v0.1.6 - 2026-12-24
 
 - Nanite LOD simplification is now seam-aware: vertices weld only along triangle edges inside a grid cell, so hard edges and UV seams survive simplification with their own normals and UVs. LOD error estimates are more conservative.

@@ -1032,19 +1032,7 @@ fn fs(in: VOut) -> @location(0) vec4f {
   let color = in.color.rgb * (sky + diff) + spec;
   return vec4f(color, 1.0);
 }
-`, it = 12, at = 48, X = 8, ot = 128, st = 64, ct = 6, lt = [
-	2,
-	3,
-	4,
-	6,
-	8,
-	12,
-	16,
-	24,
-	32,
-	48,
-	64
-];
+`, it = 12, at = 48, X = 8, ot = 128, st = 64, ct = 6, lt = 64;
 function ut(e) {
 	let t = 1e400, n = 1e400, r = 1e400, i = -1e400, a = -1e400, o = -1e400;
 	for (let s = 0; s < e.length; s += X) {
@@ -1058,55 +1046,61 @@ function ut(e) {
 		extent: Math.max(i - t, a - n, o - r) * .5 || .5
 	};
 }
-function dt(e, t, n) {
-	let { cx: r, cy: i, cz: a, extent: o } = n, s = e.vertices.length / X, c = new Int32Array(s);
-	for (let n = 0; n < s; n++) {
-		let s = n * X, l = Math.floor(((e.vertices[s] - r) / (2 * o) + .5) * t), u = Math.floor(((e.vertices[s + 1] - i) / (2 * o) + .5) * t), d = Math.floor(((e.vertices[s + 2] - a) / (2 * o) + .5) * t);
-		l < 0 ? l = 0 : l >= t && (l = t - 1), u < 0 ? u = 0 : u >= t && (u = t - 1), d < 0 ? d = 0 : d >= t && (d = t - 1), c[n] = (d * t + u) * t + l;
+function dt(e, t, n, r) {
+	let { cx: i, cy: a, cz: o, extent: s } = r, c = e.vertices.length / X, l = new Int32Array(c);
+	for (let t = 0; t < c; t++) {
+		let r = t * X, c = Math.floor(((e.vertices[r] - i) / (2 * s) + .5) * n), u = Math.floor(((e.vertices[r + 1] - a) / (2 * s) + .5) * n), d = Math.floor(((e.vertices[r + 2] - o) / (2 * s) + .5) * n);
+		c < 0 ? c = 0 : c >= n && (c = n - 1), u < 0 ? u = 0 : u >= n && (u = n - 1), d < 0 ? d = 0 : d >= n && (d = n - 1), l[t] = (d * n + u) * n + c;
 	}
-	let l = new Int32Array(s).fill(-1), u = (e) => {
+	let u = new Int32Array(c).fill(-1), d = (e) => {
 		let t = e;
-		for (; l[t] !== -1;) t = l[t];
-		for (; l[e] !== -1 && l[e] !== t;) {
-			let n = l[e];
-			l[e] = t, e = n;
+		for (; u[t] !== -1;) t = u[t];
+		for (; u[e] !== -1 && u[e] !== t;) {
+			let n = u[e];
+			u[e] = t, e = n;
 		}
 		return t;
-	}, d = (e, t) => {
-		let n = u(e), r = u(t);
-		n !== r && (n < r ? l[r] = n : l[n] = r);
-	}, f = e.indices.length / 3;
-	for (let t = 0; t < f; t++) {
+	}, f = (e, t) => {
+		let n = d(e), r = d(t);
+		n !== r && (n < r ? u[r] = n : u[n] = r);
+	}, p = e.indices.length / 3;
+	for (let t = 0; t < p; t++) {
 		let n = e.indices[t * 3], r = e.indices[t * 3 + 1], i = e.indices[t * 3 + 2];
-		c[n] === c[r] && d(n, r), c[r] === c[i] && d(r, i), c[n] === c[i] && d(n, i);
+		l[n] === l[r] && f(n, r), l[r] === l[i] && f(r, i), l[n] === l[i] && f(n, i);
 	}
-	let p = new Int32Array(s).fill(-1), m = [];
-	for (let t = 0; t < s; t++) {
-		let n = u(t), r = p[n];
+	let m = new Int32Array(c).fill(-1), h = [];
+	for (let t = 0; t < c; t++) {
+		let n = d(t), r = m[n];
 		if (r === -1) {
-			r = m.length / 9, p[n] = r;
-			for (let e = 0; e < 9; e++) m.push(0);
+			r = h.length / 9, m[n] = r;
+			for (let e = 0; e < 9; e++) h.push(0);
 		}
 		let i = t * X, a = r * 9;
-		m[a] += e.vertices[i], m[a + 1] += e.vertices[i + 1], m[a + 2] += e.vertices[i + 2], m[a + 3] += e.vertices[i + 3], m[a + 4] += e.vertices[i + 4], m[a + 5] += e.vertices[i + 5], m[a + 6] += e.vertices[i + 6], m[a + 7] += e.vertices[i + 7], m[a + 8] += 1;
+		h[a] += e.vertices[i], h[a + 1] += e.vertices[i + 1], h[a + 2] += e.vertices[i + 2], h[a + 3] += e.vertices[i + 3], h[a + 4] += e.vertices[i + 4], h[a + 5] += e.vertices[i + 5], h[a + 6] += e.vertices[i + 6], h[a + 7] += e.vertices[i + 7], h[a + 8] += 1;
 	}
-	let h = new Int32Array(s);
-	for (let e = 0; e < s; e++) h[e] = p[u(e)];
-	let g = m.length / 9, _ = new Float32Array(g * X);
-	for (let e = 0; e < g; e++) {
-		let t = e * 9, n = 1 / m[t + 8], r = e * X;
-		_[r] = m[t] * n, _[r + 1] = m[t + 1] * n, _[r + 2] = m[t + 2] * n;
-		let i = m[t + 3], a = m[t + 4], o = m[t + 5], s = Math.hypot(i, a, o) || 1;
-		i /= s, a /= s, o /= s, _[r + 3] = i, _[r + 4] = a, _[r + 5] = o, _[r + 6] = m[t + 6] * n, _[r + 7] = m[t + 7] * n;
+	let g = new Int32Array(c);
+	for (let e = 0; e < c; e++) g[e] = m[d(e)];
+	let _ = h.length / 9, v = new Float32Array(_ * X);
+	for (let e = 0; e < _; e++) {
+		let t = e * 9, n = 1 / h[t + 8], r = e * X;
+		v[r] = h[t] * n, v[r + 1] = h[t + 1] * n, v[r + 2] = h[t + 2] * n;
+		let i = h[t + 3], a = h[t + 4], o = h[t + 5], s = Math.hypot(i, a, o) || 1;
+		i /= s, a /= s, o /= s, v[r + 3] = i, v[r + 4] = a, v[r + 5] = o, v[r + 6] = h[t + 6] * n, v[r + 7] = h[t + 7] * n;
 	}
-	let v = [];
-	for (let t = 0; t < f; t++) {
-		let n = h[e.indices[t * 3]], r = h[e.indices[t * 3 + 1]], i = h[e.indices[t * 3 + 2]];
-		n !== r && r !== i && n !== i && v.push(n, r, i);
+	let y = new Float32Array(_);
+	for (let n = 0; n < c; n++) {
+		let r = g[n], i = n * X, a = r * X, o = Math.hypot(e.vertices[i] - v[a], e.vertices[i + 1] - v[a + 1], e.vertices[i + 2] - v[a + 2]), s = t[n] + o;
+		s > y[r] && (y[r] = s);
+	}
+	let b = [];
+	for (let t = 0; t < p; t++) {
+		let n = g[e.indices[t * 3]], r = g[e.indices[t * 3 + 1]], i = g[e.indices[t * 3 + 2]];
+		n !== r && r !== i && n !== i && b.push(n, r, i);
 	}
 	return {
-		vertices: _,
-		indices: Uint32Array.from(v)
+		vertices: v,
+		indices: Uint32Array.from(b),
+		bound: y
 	};
 }
 function en(e, t, n) {
@@ -1125,26 +1119,30 @@ function tn(e, t = {}) {
 	let l = ut(o), u = s.length / 3, d = [{
 		vertices: o,
 		indices: s
-	}], f = [0];
+	}], f = [new Float32Array(c)], p = [0];
 	for (let e = 1; e < i; e++) {
-		let t = d[e - 1], n = t.indices.length / 3;
-		if (n <= 8) break;
-		let r = Math.max(4, Math.floor(n * a)), i = null, o = 0, s = -1, c = null, u = 0, p = 1e400;
-		for (let e of lt) {
-			let n = dt(t, e, l), a = n.indices.length / 3;
-			if (a !== 0 && (a <= r && a > s && (i = n, o = e, s = a), a > r && a < p && (c = n, u = e, p = a), a >= r && i && s >= r * .6)) break;
+		let t = d[e - 1], n = f[e - 1], r = t.indices.length / 3;
+		if (r <= 8) break;
+		let i = Math.max(4, Math.floor(r * a)), o = null, s = 1e400, c = 2, u = lt;
+		for (; c <= u;) {
+			let e = Math.floor((c + u) / 2), a = dt(t, n, e, l), d = a.indices.length / 3;
+			if (d > 4 && d < r) {
+				let e = Math.abs(Math.log(d / i));
+				e < s && (o = a, s = e);
+			}
+			if (d > i) u = e - 1;
+			else if (d < i) c = e + 1;
+			else break;
 		}
-		let m = i ?? c, h = i ? o : u;
-		if (!m) break;
-		let g = m.indices.length / 3;
-		if (g <= 4 || g >= n) break;
-		let _ = 2 * l.extent / h, v = Math.max(f[e - 1] * 1.5, _ * .75);
-		d.push(m), f.push(v);
+		if (!o) break;
+		let m = 0;
+		for (let e = 0; e < o.bound.length; e++) o.bound[e] > m && (m = o.bound[e]);
+		d.push(o), f.push(o.bound), p.push(m);
 	}
-	let p = [], m = [], h = [], g = new Uint32Array(d.length);
+	let m = [], h = [], g = [], _ = new Uint32Array(d.length);
 	for (let e = 0; e < d.length; e++) {
 		let t = d[e], n = t.indices.length / 3;
-		g[e] = n;
+		_[e] = n;
 		let i = new Uint32Array(n), a = new Float32Array(n * 3);
 		for (let e = 0; e < n; e++) {
 			let n = t.indices[e * 3] * X, r = t.indices[e * 3 + 1] * X, o = t.indices[e * 3 + 2] * X, s = (t.vertices[n] + t.vertices[r] + t.vertices[o]) / 3, c = (t.vertices[n + 1] + t.vertices[r + 1] + t.vertices[o + 1]) / 3, u = (t.vertices[n + 2] + t.vertices[r + 2] + t.vertices[o + 2]) / 3;
@@ -1158,45 +1156,45 @@ function tn(e, t = {}) {
 		let o = Array.from({ length: n }, (e, t) => t);
 		o.sort((e, t) => i[e] - i[t] || e - t);
 		for (let i = 0; i < n; i += r) {
-			let s = Math.min(i + r, n), c = /* @__PURE__ */ new Map(), l = m.length, u = 0, d = 0, g = 0;
+			let s = Math.min(i + r, n), c = /* @__PURE__ */ new Map(), l = h.length, u = 0, d = 0, f = 0;
 			for (let e = i; e < s; e++) {
 				let n = o[e];
-				u += a[n * 3], d += a[n * 3 + 1], g += a[n * 3 + 2];
+				u += a[n * 3], d += a[n * 3 + 1], f += a[n * 3 + 2];
 				for (let e = 0; e < 3; e++) {
 					let r = t.indices[n * 3 + e], i = c.get(r);
 					if (i === void 0) {
-						i = p.length / X, c.set(r, i);
+						i = m.length / X, c.set(r, i);
 						let e = r * X;
-						for (let n = 0; n < X; n++) p.push(t.vertices[e + n]);
+						for (let n = 0; n < X; n++) m.push(t.vertices[e + n]);
 					}
-					m.push(i);
+					h.push(i);
 				}
 			}
-			let _ = s - i, v = u / _, y = d / _, b = g / _, x = 0;
+			let _ = s - i, v = u / _, y = d / _, b = f / _, x = 0;
 			for (let e of c.values()) {
-				let t = e * X, n = p[t] - v, r = p[t + 1] - y, i = p[t + 2] - b, a = Math.hypot(n, r, i);
+				let t = e * X, n = m[t] - v, r = m[t + 1] - y, i = m[t + 2] - b, a = Math.hypot(n, r, i);
 				a > x && (x = a);
 			}
-			h.push(v, y, b, x, f[e], l, m.length - l, e, 0, 0, 0, 0);
+			g.push(v, y, b, x, p[e], l, h.length - l, e, 0, 0, 0, 0);
 		}
 	}
-	let _ = new ArrayBuffer(h.length * 4), v = new Float32Array(_), y = new Uint32Array(_);
-	for (let e = 0; e < h.length; e += it) {
-		for (let t = 0; t < 5; t++) v[e + t] = h[e + t];
-		for (let t = 5; t < 8; t++) y[e + t] = h[e + t];
+	let v = new ArrayBuffer(g.length * 4), y = new Float32Array(v), b = new Uint32Array(v);
+	for (let e = 0; e < g.length; e += it) {
+		for (let t = 0; t < 5; t++) y[e + t] = g[e + t];
+		for (let t = 5; t < 8; t++) b[e + t] = g[e + t];
 	}
-	let b = new Float32Array(_), x = /* @__PURE__ */ new Float32Array(8);
-	for (let e = 0; e < f.length; e++) x[e] = f[e];
+	let x = new Float32Array(v), S = /* @__PURE__ */ new Float32Array(8);
+	for (let e = 0; e < p.length; e++) S[e] = p[e];
 	return {
-		vertices: Float32Array.from(p),
-		indices: Uint32Array.from(m),
-		clusters: b,
-		lodErrors: x,
-		clusterCount: h.length / it,
+		vertices: Float32Array.from(m),
+		indices: Uint32Array.from(h),
+		clusters: x,
+		lodErrors: S,
+		clusterCount: g.length / it,
 		lodCount: d.length,
 		clusterSize: r,
 		triangles: u,
-		lodTriangles: g,
+		lodTriangles: _,
 		radius: e.radius
 	};
 }

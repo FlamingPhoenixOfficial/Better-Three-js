@@ -253,7 +253,7 @@ function demoNanite(): void {
   w.spawn(Plane, { at: [0, 0, 0], scale: [24, 1, 24], color: 0x2b3446 });
   const mesh = createMesh('NaniteShell', bumpySphere(1.15));
   const shell = game.nanite(mesh, {
-    at: [0, 1.45, 0], color: 0xff8a3d, clusterSize: 48, levels: 4, ratio: 0.5, errorThreshold: 6,
+    at: [0, 1.45, 0], color: 0xff8a3d, clusterSize: 48, levels: 4, ratio: 0.5, errorThreshold: 3.5,
   });
   cleanup.push(() => shell.dispose());
   if (lodToggle) {
@@ -274,8 +274,8 @@ function demoNanite(): void {
   cleanup.push(game.onUpdate((dt) => {
     angle += dt * 0.45;
     shell.set({ rot: [0.18, angle, 0] });
-    // Move in and out so the GPU LOD pick changes while the demo runs.
-    rig.distance = 9 + Math.sin(angle * 0.27) * 5.5;
+    // Move in and out so the GPU LOD pick moves through all four levels.
+    rig.distance = 17.5 + Math.sin(angle * 0.27) * 13.5;
   }));
   game.stats.show();
 }
@@ -397,7 +397,7 @@ const demos: Record<string, { hint: string; run: () => void | Promise<void> }> =
     run: demoPost,
   },
   nanite: {
-    hint: 'Nanite-style virtual geometry: 37,632 triangles split into cluster LODs with seams and hard edges kept. A compute shader culls clusters and picks the LOD on the GPU, then one indirect draw paints them. The camera moves in and out to show LOD switches. Press "LOD colors" to tint each cluster by its chosen LOD (green = full detail, then yellow, orange, red, magenta). Drag to look around.',
+    hint: 'Nanite-style virtual geometry: 37,632 triangles split into cluster LODs with seams and hard edges kept. A compute shader culls clusters and picks the LOD on the GPU by screen-space error, then one indirect draw paints them. The camera moves in and out: near is full detail, then yellow, orange and red as it moves away. Press "LOD colors" to tint each cluster by its chosen LOD. Drag to look around.',
     run: demoNanite,
   },
   game: {
