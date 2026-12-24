@@ -67,6 +67,7 @@ export async function createPbrMeshMaterial(
 ): Promise<MeshShaderMaterial> {
   validateParams(options);
   const baseColor = options.baseColor ?? [1, 1, 1, 1];
+  const emissive = options.emissiveFactor ?? [0, 0, 0];
   const material = await renderer.createMeshMaterial({
     label: options.label ?? 'b3-pbr-material',
     code: WGSL_PBR_MESH,
