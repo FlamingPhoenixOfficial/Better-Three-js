@@ -1,4 +1,4 @@
-import { createFullscreenPipeline, WGSL_COLOR, WGSL_NOISE } from 'better-three-js/shaders';
+import { createFullscreenPipeline, normalizeWGSLSource, WGSL_COLOR, WGSL_NOISE } from 'better-three-js/shaders';
 
 const presets: Record<string, string> = {
   aurora: `struct Globals {
@@ -118,7 +118,9 @@ async function compile(): Promise<void> {
     pipeline = nextPipeline;
     bindGroup = nextBindGroup;
     setStatus('Compiled successfully', 'ok');
-    showDiagnostics('No compilation errors. Pipeline created successfully.');
+    showDiagnostics(normalized.replacements > 0
+      ? `Compiled successfully. Normalized ${normalized.replacements} rich-text character(s) to WGSL-safe punctuation.`
+      : 'No compilation errors. Pipeline created successfully.');
   } catch (error) {
     if (generation !== compileGeneration) return;
     const detail = error as Error & { diagnostics?: { lineNum: number; linePos: number; message: string }[] };
