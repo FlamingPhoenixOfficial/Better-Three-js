@@ -89,7 +89,7 @@ test('registered component schemas reject invalid data and duplicate registratio
   serializer.registerComponent('Health', {
     version: 1,
     validate: (data) => typeof data === 'object' && data !== null && !Array.isArray(data)
-      && 'current' in data,
+      && typeof data.current === 'number',
   });
   assert.throws(() => serializer.registerComponent('Health', { version: 1 }), /already registered/);
   const invalid = sampleScene();
