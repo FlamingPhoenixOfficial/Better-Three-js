@@ -53,7 +53,7 @@ test('shader toolkit: exposes reusable noise, color and fullscreen WGSL chunks',
 test('shader toolkit: normalizes rich-text punctuation into WGSL-safe ASCII', () => {
   const result = normalizeWGSLSource('let text = “hello” — world…;\\u00a0');
   assert.equal(result.code, 'let text = "hello" - world...; ');
-  assert.equal(result.replacements, 4);
+  assert.equal(result.replacements, 5);
 });
 
 test('shader toolkit: fullscreen source joins stages with a real newline', async () => {
