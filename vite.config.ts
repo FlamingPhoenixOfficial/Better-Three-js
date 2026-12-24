@@ -26,6 +26,7 @@ export default defineConfig({
         materials: 'src/modules/materials.ts',
         'render-graph': 'src/modules/render-graph.ts',
         pbr: 'src/modules/pbr.ts',
+        'post-processing': 'src/modules/post-processing.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },
