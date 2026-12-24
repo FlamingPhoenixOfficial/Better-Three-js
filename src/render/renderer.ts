@@ -12,6 +12,7 @@ import { Vfx, type VfxBlend, type VfxHost, type VfxOptions } from './vfx';
 import type { Texture } from '../types';
 import type { GPU } from '../gpu/device';
 import { MaterialSystem, type ShaderMaterial, type MeshShaderMaterial, type ShaderMaterialDescriptor } from '../modules/materials';
+import { AutomaticPostProcessing, type PostProcessingOptions } from '../modules/automatic-post-processing';
 
 export const INSTANCE_FLOATS = 16;
 const INSTANCE_BYTES = 64;
@@ -66,6 +67,8 @@ export class Renderer {
   readonly device: GPUDevice;
   /** Shader material factory and GPU pipeline cache for custom render passes. */
   readonly materials: MaterialSystem;
+  /** Renderer-managed final composite; disabled until configured. */
+  readonly postProcessing: AutomaticPostProcessing;
   readonly batches: Batch[] = [];
   readonly white: Texture;
   /** Default VFX sprite: a soft round glow. */
@@ -118,6 +121,8 @@ export class Renderer {
   private readonly shadowTexture: GPUTexture;
   private readonly shadowView: GPUTextureView;
   private depthTexture: GPUTexture | null = null;
+  private sceneColorTexture: GPUTexture | null = null;
+  private sceneColorView: GPUTextureView | null = null;
   private depthView: GPUTextureView | null = null;
   private width = 0;
   private height = 0;
@@ -137,6 +142,7 @@ export class Renderer {
     this.device = gpu.device;
     this.gpuTimingSupported = gpu.timestamps;
     this.materials = new MaterialSystem(this.device, gpu.format);
+    this.postProcessing = new AutomaticPostProcessing(this.device, gpu.format);
     this.queue = gpu.device.queue;
     const device = gpu.device;
 
@@ -394,6 +400,24 @@ export class Renderer {
     );
   }
 
+  async configurePostProcessing(options: PostProcessingOptions = {}): Promise<void> {
+    await this.postProcessing.configure(options);
+    this.sceneColorTexture?.destroy();
+    this.sceneColorTexture = null;
+    this.sceneColorView = null;
+    if (this.postProcessing.enabled) this.createSceneColorTarget();
+  }
+
+  private createSceneColorTarget(): void {
+    this.sceneColorTexture?.destroy();
+    this.sceneColorTexture = this.device.createTexture({
+      size: [Math.max(1, this.width), Math.max(1, this.height), 1],
+      format: this.gpu.format,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    this.sceneColorView = this.sceneColorTexture.createView();
+  }
+
   setLight(opts: LightOptions): void {
     if (opts.direction) this.lightDir = [opts.direction[0], opts.direction[1], opts.direction[2]];
     if (opts.color !== undefined) {
@@ -420,6 +444,7 @@ export class Renderer {
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     });
     this.depthView = this.depthTexture.createView();
+    if (this.postProcessing.enabled) this.createSceneColorTarget();
   }
 
   createTexture(source: ImageBitmap | HTMLCanvasElement | OffscreenCanvas): Texture {
@@ -690,7 +715,8 @@ export class Renderer {
       }
     }
 
-    const colorView = targetView ?? this.gpu.context.getCurrentTexture().createView();
+    const outputView = targetView ?? this.gpu.context.getCurrentTexture().createView();
+    const colorView = this.postProcessing.enabled ? this.sceneColorView! : outputView;
     const pass = enc.beginRenderPass({
       colorAttachments: [{
         view: colorView,
@@ -742,6 +768,7 @@ export class Renderer {
       if (v.draw(pass)) draws++;
     }
     pass.end();
+    if (this.postProcessing.enabled) this.postProcessing.encode(enc, this.sceneColorView!, outputView);
     if (timing) {
       enc.resolveQuerySet(this.querySet!, 0, 6, this.queryResolve!, 0);
       enc.copyBufferToBuffer(this.queryResolve!, 0, this.queryRead!, 0, 48);
@@ -785,6 +812,8 @@ export class Renderer {
     this.batches.length = 0;
     this.batchMap.clear();
     this.depthTexture?.destroy();
+    this.sceneColorTexture?.destroy();
+    this.postProcessing.destroy();
     this.shadowTexture.destroy();
     this.cameraBuffer.destroy();
     this.white.gpu.destroy();

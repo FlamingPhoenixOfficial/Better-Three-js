@@ -508,3 +508,33 @@ environment.destroy();
 ```
 
 The input must already be uploaded as a sampleable 2D texture view; decoding HDR/EXR files and generating the source texture are application responsibilities. The bake currently uses an RGBA16F cube target and compute shaders, so adapters must support that storage texture format. Bake quality is controlled by cube size, mip count and GGX sample count. The first version is an explicit bake API, not an automatic asset pipeline.
+
+
+## Renderer-managed post-processing
+
+The renderer can own the final screen composite. Configure it once after creating the game; the scene is rendered to an internal sampleable color target, then composited to the canvas. The internal target tracks renderer resize automatically.
+
+```ts
+await game.renderer.configurePostProcessing({
+  enabled: true,
+  toneMapping: 'aces',
+  exposure: 1.15,
+  vignette: 0.18,
+  chromaticAberration: 0,
+});
+game.start();
+```
+
+Set `enabled: false` to return to the direct-to-canvas path. This initial managed stack includes ACES tone mapping, exposure, vignette and chromatic aberration in one fullscreen pass. Bloom and depth of field remain available through the lower-level fullscreen/compute pass helpers and are not yet automatically scheduled by this stack. Tone mapping is intended for linear scene color; avoid applying a second display transform in custom material shaders when using the managed composite.
+
+
+### PBR material texture inputs
+
+`createPbrMeshMaterial` now accepts optional material maps in addition to its base color and environment cube:
+
+- `metallicRoughnessMap`: metallic in blue, roughness in green (glTF channel convention).
+- `normalMap`: tangent-space normal map, with a derivative-built tangent frame.
+- `occlusionMap`: ambient occlusion in red.
+- `emissiveMap` and linear `emissiveFactor`.
+
+Missing maps use the renderer's white texture and are disabled through uniform feature flags. These are GPU texture views, so applications remain responsible for decoding/uploading source images and handling their color spaces. Base color and emissive maps should be uploaded with the correct sRGB-to-linear workflow; metallic/roughness, normal and AO data are linear.

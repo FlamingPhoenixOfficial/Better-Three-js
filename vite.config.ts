@@ -28,6 +28,7 @@ export default defineConfig({
         pbr: 'src/modules/pbr.ts',
         'post-processing': 'src/modules/post-processing.ts',
         environment: 'src/modules/environment.ts',
+        'automatic-post-processing': 'src/modules/automatic-post-processing.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },

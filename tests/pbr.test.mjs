@@ -8,6 +8,8 @@ test('PBR factory creates a mesh material with cube environment bindings and pac
   let uniforms;
   const material = { setUniforms(data) { uniforms = data; } };
   const renderer = {
+    white: { gpu: { createView() { return { id: 'white-view' }; } } },
+    device: { createSampler() { return { id: 'map-sampler' }; } },
     async createMeshMaterial(value) { descriptor = value; return material; },
   };
   const environment = { id: 'cube-view' };
@@ -23,11 +25,13 @@ test('PBR factory creates a mesh material with cube environment bindings and pac
   });
   assert.equal(result, material);
   assert.equal(descriptor.code, WGSL_PBR_MESH);
-  assert.equal(descriptor.uniformSize, 32);
+  assert.equal(descriptor.uniformSize, 64);
   assert.equal(descriptor.textures[0].view, environment);
   assert.equal(descriptor.textures[0].viewDimension, 'cube');
+  assert.deepEqual(descriptor.textures.map((slot) => slot.binding), [1, 3, 4, 5, 6]);
+  assert.deepEqual(descriptor.samplers.map((slot) => slot.binding), [2, 7]);
   assert.equal(descriptor.samplers[0].sampler, environmentSampler);
-  const expected = [0.8, 0.2, 0.1, 1, 0.7, 0.25, 1.5, 1.2];
+  const expected = [0.8, 0.2, 0.1, 1, 0.7, 0.25, 1.5, 1.2, 0, 0, 0, 0, 0, 0, 0, 0];
   assert.equal(uniforms.length, expected.length);
   expected.forEach((value, index) => assert.ok(Math.abs(uniforms[index] - value) < 1e-6));
 });
@@ -35,16 +39,22 @@ test('PBR factory creates a mesh material with cube environment bindings and pac
 test('PBR factory applies documented dielectric defaults', async () => {
   let uniforms;
   const renderer = {
+    white: { gpu: { createView() { return { id: 'white-view' }; } } },
+    device: { createSampler() { return { id: 'map-sampler' }; } },
     async createMeshMaterial() {
       return { setUniforms(data) { uniforms = data; } };
     },
   };
   await createPbrMeshMaterial(renderer, { environment: {}, environmentSampler: {} });
-  assert.deepEqual(Array.from(uniforms), [1, 1, 1, 1, 0, 0.5, 1, 1]);
+  assert.deepEqual(Array.from(uniforms), [1, 1, 1, 1, 0, 0.5, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
 });
 
 test('PBR factory validates physically meaningful parameter ranges', async () => {
-  const renderer = { async createMeshMaterial() { return { setUniforms() {} }; } };
+  const renderer = {
+    white: { gpu: { createView() { return {}; } } },
+    device: { createSampler() { return {}; } },
+    async createMeshMaterial() { return { setUniforms() {} }; },
+  };
   await assert.rejects(
     createPbrMeshMaterial(renderer, { environment: {}, environmentSampler: {}, metallic: 1.2 }),
     /metallic must be between 0 and 1/,

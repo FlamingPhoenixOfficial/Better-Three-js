@@ -82,6 +82,10 @@
     "./environment": {
       "types": "./dist/modules/environment.d.ts",
       "import": "./dist/environment.js"
+    },
+    "./automatic-post-processing": {
+      "types": "./dist/modules/automatic-post-processing.d.ts",
+      "import": "./dist/automatic-post-processing.js"
     }
   },
   "files": [
