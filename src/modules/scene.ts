@@ -52,7 +52,7 @@ function cloneJson(value: unknown, maxDepth: number, depth = 0, seen = new Set<o
   try {
     if (Array.isArray(value)) return value.map((item) => cloneJson(item, maxDepth, depth + 1, seen));
     if (!isPlainObject(value)) throw new TypeError('Scene data must use plain objects.');
-    const result: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
+    const result: Record<string, JsonValue> = {};
     for (const [key, item] of Object.entries(value)) {
       if (key === '__proto__' || key === 'prototype' || key === 'constructor') throw new TypeError('Scene data contains a reserved object key.');
       result[key] = cloneJson(item, maxDepth, depth + 1, seen);
