@@ -238,7 +238,7 @@ test('vfx: rotation, spin and turbulence pack into extended uniforms', () => {
   v.simulate(gpu.encoder, 1 / 60);
   const f = uniformOf(gpu).f32;
   assert.equal(f[32], 3.75);
-  assert.equal(f[33], 0.8);
+  assert.ok(approx(f[33], 0.8));
   assert.equal(f[34], -1.25);
   assert.equal(f[35], 2.5);
   v.set({ rotation: 0.5, spin: -2, turbulence: 0 });
