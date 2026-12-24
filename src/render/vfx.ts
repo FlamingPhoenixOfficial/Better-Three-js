@@ -260,7 +260,9 @@ export class Vfx {
   /** Kill every particle and drop the pending spawn budget. */
   clear(): this {
     if (this.disposed) return this;
-    this.device.queue.writeBuffer(this.particlesBuffer, 0, new Float32Array(this.max * PARTICLE_FLOATS));
+    const encoder = this.device.createCommandEncoder({ label: 'vfx-clear' });
+    encoder.clearBuffer(this.particlesBuffer);
+    this.device.queue.submit([encoder.finish()]);
     this.pending = 0;
     this.live = 0;
     return this;
