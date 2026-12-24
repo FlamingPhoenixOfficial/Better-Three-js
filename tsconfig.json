@@ -36,6 +36,12 @@
       ],
       "better-three-js/spatial": [
         "./src/modules/spatial.ts"
+      ],
+      "better-three-js/ecs": [
+        "./src/modules/ecs.ts"
+      ],
+      "better-three-js/pathfinding": [
+        "./src/modules/pathfinding.ts"
       ]
     },
     "strict": true,

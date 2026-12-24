@@ -101,6 +101,32 @@ const hit = raycastAabb([0, 2, 0], [0, -1, 0], [-1, 0, -1], [1, 1, 1]);
 
 `Tween` supports delay, finite repeats, yoyo playback, easing and lifecycle callbacks. `TweenManager` owns multiple tweens. Spatial helpers provide AABB overlap/point tests and raycasts against AABBs and spheres. These are renderer-independent optional modules; they do not change the core bundle.
 
+### Entity/component systems
+
+```ts
+import { ECSWorld, defineComponent } from 'better-three-js/ecs';
+
+const Position = defineComponent<{ x: number; y: number; z: number }>('Position');
+const world = new ECSWorld();
+const player = world.createEntity();
+world.addComponent(player, Position, { x: 0, y: 0, z: 0 });
+const position = world.getComponent(player, Position);
+```
+
+The optional ECS provides typed component stores, multi-component queries, entity lifecycle management, and ordered systems. It is independent of the renderer and can be adopted alongside the existing `Game.world`.
+
+### Grid pathfinding
+
+```ts
+import { NavigationGrid } from 'better-three-js/pathfinding';
+
+const nav = new NavigationGrid(64, 64);
+nav.setBlocked(12, 8);
+const path = nav.findPath(0, 0, 30, 20, { diagonal: true });
+```
+
+A* returns a shortest grid path including both endpoints, or `null` when no route exists. Diagonal movement is optional and prevents corner cutting by default.
+
 ## Docs and demos
 
 - Docs site and live playground: https://flamingphoenixofficial.github.io/Better-Three-js/
