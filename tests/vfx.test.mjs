@@ -44,7 +44,11 @@ function fakeGpu() {
       bindGroups.push(bg);
       return bg;
     },
+    createCommandEncoder() {
+      return { clearBuffer(buffer) { buffer.data.fill(0); }, finish() { return {}; } };
+    },
     queue: {
+      submit() {},
       writeBuffer(buffer, offset, data) {
         const bytes = data instanceof ArrayBuffer
           ? new Uint8Array(data)
