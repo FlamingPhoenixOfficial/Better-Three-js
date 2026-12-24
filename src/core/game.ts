@@ -40,6 +40,7 @@ export class Game {
   private readonly modelCache = new Map<string, Promise<Model>>();
   private clear: [number, number, number, number] = [0.05, 0.065, 0.09, 1];
   private time = 0;
+  private lastGpuSampleCount = 0;
   private disposed = false;
   // Canvas sizing state (see resize()).
   private cssW = 0;
@@ -146,10 +147,16 @@ export class Game {
     this.renderer.render(this.clear, dt);
     let particles = 0;
     for (const v of this.renderer.vfxList) particles += v.live;
+    const gpuSampleFresh = this.renderer.gpuSampleCount !== this.lastGpuSampleCount;
+    if (gpuSampleFresh) this.lastGpuSampleCount = this.renderer.gpuSampleCount;
     this.stats.tick(
-      dt, this.world.count, this.renderer.drawCalls, particles, this.renderer.gpuMs,
-      this.renderer.cpuMs, this.renderer.gpuCullMs, this.renderer.gpuShadowMs,
-      this.renderer.gpuMainMs, this.renderer.activeBatchCount, this.renderer.submittedInstances,
+      dt, this.world.count, this.renderer.drawCalls, particles,
+      gpuSampleFresh ? this.renderer.gpuMs : 0,
+      this.renderer.cpuMs,
+      gpuSampleFresh ? this.renderer.gpuCullMs : 0,
+      gpuSampleFresh ? this.renderer.gpuShadowMs : 0,
+      gpuSampleFresh ? this.renderer.gpuMainMs : 0,
+      this.renderer.activeBatchCount, this.renderer.submittedInstances,
     );
   }
 
