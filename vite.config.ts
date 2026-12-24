@@ -16,6 +16,8 @@ export default defineConfig({
         save: 'src/modules/save.ts',
         assets: 'src/modules/assets.ts',
         gltf: 'src/gltf.ts',
+        animation: 'src/modules/animation.ts',
+        spatial: 'src/modules/spatial.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },
