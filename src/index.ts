@@ -15,3 +15,5 @@ export {
   clamp, quatMul, quatFromEuler, quatRotate,
   mat4Perspective, mat4Ortho, mat4LookAt, mat4Multiply, frustumPlanes,
 } from './core/math';
+
+// Optional utility modules; imported from dedicated subpaths to keep the core lean.
