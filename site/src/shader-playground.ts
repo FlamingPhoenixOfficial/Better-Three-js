@@ -86,7 +86,7 @@ function showDiagnostics(message: string, isError = false): void {
 }
 
 function updateLineCount(): void {
-  lineCount.textContent = `${editor.value.split('\\n').length} lines`;
+  lineCount.textContent = `${editor.value.split('\n').length} lines`;
 }
 
 function resize(): void {
@@ -122,7 +122,7 @@ async function compile(): Promise<void> {
   } catch (error) {
     if (generation !== compileGeneration) return;
     const detail = error as Error & { diagnostics?: { lineNum: number; linePos: number; message: string }[] };
-    const formatted = detail.diagnostics?.map((d) => `Line ${d.lineNum}, column ${d.linePos}: ${d.message}`).join('\\n') ?? detail.message;
+    const formatted = detail.diagnostics?.map((d) => `Line ${d.lineNum}, column ${d.linePos}: ${d.message}`).join('\n') ?? detail.message;
     setStatus('Compilation failed', 'error');
     showDiagnostics(formatted, true);
   } finally {
