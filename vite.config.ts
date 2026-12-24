@@ -21,6 +21,7 @@ export default defineConfig({
         ecs: 'src/modules/ecs.ts',
         pathfinding: 'src/modules/pathfinding.ts',
         collision: 'src/modules/collision.ts',
+        scene: 'src/modules/scene.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },
