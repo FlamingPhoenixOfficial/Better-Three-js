@@ -81,7 +81,8 @@
     "bench:lines": "node bench/lines.mjs",
     "prepare": "npm run build",
     "release": "node scripts/release.mjs",
-    "bench:shaders": "node bench/shaders.mjs"
+    "bench:shaders": "node bench/shaders.mjs",
+    "build:bench": "vite build -c vite.bench.config.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
