@@ -74,6 +74,10 @@
     "./pbr": {
       "types": "./dist/modules/pbr.d.ts",
       "import": "./dist/pbr.js"
+    },
+    "./post-processing": {
+      "types": "./dist/modules/post-processing.d.ts",
+      "import": "./dist/post-processing.js"
     }
   },
   "files": [
