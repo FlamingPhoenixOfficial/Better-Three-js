@@ -27,6 +27,7 @@ export default defineConfig({
         'render-graph': 'src/modules/render-graph.ts',
         pbr: 'src/modules/pbr.ts',
         'post-processing': 'src/modules/post-processing.ts',
+        environment: 'src/modules/environment.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },
