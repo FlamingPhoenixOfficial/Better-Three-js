@@ -81,6 +81,9 @@ import { loadText, loadJSON, loadImageBitmap } from 'better-three-js/assets';
 import { parseGLTF, loadGLTF, toModel } from 'better-three-js/gltf';
 import { Tween, TweenManager, easing } from 'better-three-js/animation';
 import { raycastAabb, raycastSphere, aabbOverlap3D } from 'better-three-js/spatial';
+import { ECSWorld, defineComponent } from 'better-three-js/ecs';
+import { NavigationGrid } from 'better-three-js/pathfinding';
+import { CollisionWorld3D } from 'better-three-js/collision';
 ```
 
 ### Animation and spatial queries
@@ -126,6 +129,28 @@ const path = nav.findPath(0, 0, 30, 20, { diagonal: true });
 ```
 
 A* returns a shortest grid path including both endpoints, or `null` when no route exists. Diagonal movement is optional and prevents corner cutting by default.
+
+### 3D collision detection
+
+```ts
+import { CollisionWorld3D } from 'better-three-js/collision';
+
+const collisions = new CollisionWorld3D();
+const player = collisions.add({
+  position: [0, 1, 0],
+  shape: { type: 'sphere', radius: 0.5 },
+  layer: 1,
+  mask: 0b11,
+});
+collisions.add({
+  position: [0, 0, 0],
+  shape: { type: 'box', halfExtents: [5, 0.5, 5] },
+  layer: 2,
+});
+const contacts = collisions.detect();
+```
+
+The collision module detects sphere/sphere, axis-aligned box/box, and sphere/box contacts. Layer/mask filtering is mutual: both colliders must opt into the other's layer. Contacts include a normal, point, and penetration depth. This is a detection foundation, not a full rigid-body solver; it does not apply forces, resolve impulses, or support rotated boxes. Detection currently uses a straightforward pairwise pass, suitable for small and medium collider counts.
 
 ## Docs and demos
 
