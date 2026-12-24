@@ -11,7 +11,7 @@ import { VFX_DRAW_WGSL, VFX_SIM_WGSL, VFX_SORT_WGSL } from './vfx-shaders';
 import { Vfx, type VfxBlend, type VfxHost, type VfxOptions } from './vfx';
 import type { Texture } from '../types';
 import type { GPU } from '../gpu/device';
-import { MaterialSystem, type ShaderMaterial, type ShaderMaterialDescriptor } from '../modules/materials';
+import { MaterialSystem, type ShaderMaterial, type MeshShaderMaterial, type ShaderMaterialDescriptor } from '../modules/materials';
 
 export const INSTANCE_FLOATS = 16;
 const INSTANCE_BYTES = 64;
@@ -35,7 +35,7 @@ export interface Batch {
   readonly key: string;
   readonly mesh: MeshDef;
   readonly texture: Texture;
-  readonly material: ShaderMaterial | null;
+  readonly material: MeshShaderMaterial | null;
   readonly radius: number;
   readonly entities: number[];
   readonly vertexBuffer: GPUBuffer;
@@ -115,7 +115,7 @@ export class Renderer {
   private meshIds = new WeakMap<MeshDef, number>();
   private nextMeshId = 1;
   private nextTextureId = 1;
-  private readonly materialIds = new WeakMap<ShaderMaterial, number>();
+  private readonly materialIds = new WeakMap<MeshShaderMaterial, number>();
   private nextMaterialId = 1;
   private readonly argsReset = new Uint32Array(5);
   private readonly paramsScratch = new ArrayBuffer(16);
@@ -374,7 +374,7 @@ export class Renderer {
   }
 
   /** Create a shader material that can be assigned directly to World mesh entities. */
-  createMeshMaterial(descriptor: ShaderMaterialDescriptor): Promise<ShaderMaterial> {
+  createMeshMaterial(descriptor: ShaderMaterialDescriptor): Promise<MeshShaderMaterial> {
     return this.materials.createMeshMaterial(
       descriptor,
       this.mainPipeline.getBindGroupLayout(0),
@@ -437,7 +437,7 @@ export class Renderer {
   }
 
   /** Find or make the draw batch for a mesh + texture pair. */
-  batchFor(mesh: MeshDef, texture?: Texture, material?: ShaderMaterial): Batch {
+  batchFor(mesh: MeshDef, texture?: Texture, material?: MeshShaderMaterial): Batch {
     const tex = texture ?? this.white;
     let materialId = 0;
     if (material) {
