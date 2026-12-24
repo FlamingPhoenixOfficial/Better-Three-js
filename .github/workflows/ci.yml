@@ -17,5 +17,6 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run build:site
+      - run: npm run build:bench
       - run: npm run check:size
       - run: npm test
