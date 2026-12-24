@@ -98,7 +98,12 @@ export class MaterialSystem {
       bindGroupLayouts: [cameraLayout, batchLayout, layout],
     });
     const pipeline = await this.buildPipeline(
-      {\n        ...descriptor,\n        vertexBuffers,\n        primitive: descriptor.primitive ?? { topology: 'triangle-list', cullMode: 'none' },\n        depthStencil: descriptor.depthStencil ?? { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },\n      },
+      {
+        ...descriptor,
+        vertexBuffers,
+        primitive: descriptor.primitive ?? { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: descriptor.depthStencil ?? { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+      },
       pipelineLayout,
     );
     const uniformBuffer = this.device.createBuffer({
