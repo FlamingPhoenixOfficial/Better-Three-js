@@ -41,13 +41,13 @@ test('component schemas validate data and upgrade older component versions', () 
     version: 2,
     migrate: (data, fromVersion) => {
       assert.equal(fromVersion, 1);
-      return { ...(data as object), shield: 0 };
+      return { ...data, shield: 0 };
     },
     validate: (data) => typeof data === 'object' && data !== null && !Array.isArray(data)
-      && typeof (data as { current?: unknown }).current === 'number'
-      && typeof (data as { shield?: unknown }).shield === 'number',
+      && typeof data.current === 'number'
+      && typeof data.shield === 'number',
   });
-  const restored = serializer.parse(serializer.stringify(sampleScene()));
+  const restored = serializer.parse(JSON.stringify(sampleScene()));
   assert.deepEqual(restored.entities[1].components.Health, {
     version: 2, data: { current: 80, max: 100, shield: 0 },
   });
