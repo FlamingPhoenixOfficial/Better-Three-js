@@ -17,6 +17,6 @@ export {
 } from './core/math';
 
 export { MaterialSystem, ShaderMaterial, type ShaderMaterialDescriptor, type MeshShaderMaterial, type MaterialTextureSlot, type MaterialSamplerSlot } from './modules/materials';
-export { normalizeWGSLSource, compileWGSL, ShaderCompilationError, type ShaderDiagnostic } from './modules/shaders';
+export { normalizeWGSLSource, compileWGSL, ShaderCompilationError, WGSL_MESH_MATERIAL, type ShaderDiagnostic } from './modules/shaders';
 
 // Optional utility modules; imported from dedicated subpaths to keep the core lean.
