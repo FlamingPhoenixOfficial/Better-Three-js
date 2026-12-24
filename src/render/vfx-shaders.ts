@@ -16,6 +16,7 @@ struct Emitter {
   timing: vec4f,
   counts: vec4<u32>,
   motion: vec4f,
+  spawn: vec4f,
 };
 `;
 
@@ -94,9 +95,20 @@ fn simulate(@builtin(global_invocation_id) gid: vec3u) {
   }
   let seed = hashU(i * 747796405u + e.counts.z * 362437u + 13u);
   let spawnDir = dir3(unit(seed), unit(seed + 1u));
-  let velDir = dir3(unit(seed + 2u), unit(seed + 3u));
+  var velDir = dir3(unit(seed + 2u), unit(seed + 3u));
   let radius = pow(unit(seed + 4u), 0.3333333) * e.originSpread.w;
-  let pos = e.originSpread.xyz + spawnDir * radius;
+  var pos = e.originSpread.xyz + spawnDir * radius;
+  if (e.spawn.x > 0.5 && e.spawn.x < 1.5) {
+    let offset = (vec3f(unit(seed + 11u), unit(seed + 12u), unit(seed + 13u)) * 2.0 - 1.0) * e.originSpread.w;
+    pos = e.originSpread.xyz + offset;
+  } else if (e.spawn.x > 1.5) {
+    let phi = 6.2831853 * unit(seed + 11u);
+    let radial = sqrt(unit(seed + 12u)) * e.originSpread.w;
+    pos = e.originSpread.xyz + vec3f(cos(phi) * radial, 0.0, sin(phi) * radial);
+    let cosTheta = mix(1.0, cos(e.spawn.y), unit(seed + 13u));
+    let sinTheta = sqrt(max(0.0, 1.0 - cosTheta * cosTheta));
+    velDir = vec3f(cos(phi) * sinTheta, cosTheta, sin(phi) * sinTheta);
+  }
   let vel = e.velocity.xyz + velDir * (e.velocity.w * unit(seed + 5u));
   let lifeNew = mix(e.lifeSize.x, e.lifeSize.y, unit(seed + 6u));
   let sizeMul = 0.65 + 0.7 * unit(seed + 7u);
