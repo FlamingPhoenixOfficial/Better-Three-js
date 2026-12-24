@@ -84,7 +84,66 @@ import { raycastAabb, raycastSphere, aabbOverlap3D } from 'better-three-js/spati
 import { ECSWorld, defineComponent } from 'better-three-js/ecs';
 import { NavigationGrid } from 'better-three-js/pathfinding';
 import { CollisionWorld3D } from 'better-three-js/collision';
+import { compileWGSL, WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX } from 'better-three-js/shaders';
 ```
+
+### Custom WGSL shaders
+
+`better-three-js/shaders` is an optional shader-authoring toolkit. It provides asynchronous WGSL compilation with structured diagnostics, plus composable shader chunks for deterministic hashing/value noise, HSV conversion, Fresnel, ACES tone mapping and a full-screen triangle vertex stage.
+
+```ts
+import {
+  compileWGSL, WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX,
+} from 'better-three-js/shaders';
+
+const source = `
+  ${WGSL_NOISE}
+  ${WGSL_COLOR}
+  ${WGSL_FULLSCREEN_VERTEX}
+
+  @fragment
+  fn fragmentMain(in: B3FullscreenOut) -> @location(0) vec4f {
+    let n = b3ValueNoise(in.uv * 8.0);
+    let rim = b3Fresnel(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 0.0, 1.0), 3.0);
+    let color = b3ToneMapAces(vec3f(0.08, 0.25, 0.8) * (0.4 + n + rim));
+    return vec4f(color, 1.0);
+  }
+`;
+
+const shaderModule = await compileWGSL(game.renderer.device, source, {
+  label: 'my-procedural-material',
+});
+// Use shaderModule to create your own render/compute pipeline with WebGPU.
+```
+
+The toolkit intentionally exposes native WebGPU shader modules rather than a renderer-specific material abstraction. You own pipeline layouts, bind groups, render targets and pipeline state, so custom passes remain compatible with native WebGPU workflows. Compilation errors throw `ShaderCompilationError` with line/column diagnostics.
+
+### Particle effects
+
+`game.vfx()` runs particle simulation and billboard drawing on the GPU. Emitters support bursts, continuous rates, prewarming, custom sprite textures, additive/alpha blending, optional depth sorting, rotation, spin and procedural turbulence.
+
+```ts
+const sparks = game.vfx({
+  max: 100_000,
+  at: [0, 2, 0],
+  spread: 0.4,
+  velocity: [0, 5, 0],
+  speed: 3,
+  gravity: [0, -7, 0],
+  drag: 0.8,
+  life: [0.8, 1.8],
+  size: [0.35, 0.02],
+  rotation: [-Math.PI, Math.PI],
+  spin: 4,
+  turbulence: 1.2,
+  color: [1, 0.65, 0.2, 1],
+  colorEnd: [0.5, 0.05, 0, 0],
+});
+sparks.burst(5000);
+// Optional: sparks.set({ active: false }); sparks.dispose();
+```
+
+Rotation/spin/turbulence are per-emitter GPU parameters and reuse the existing compact particle record. Drag uses exponential decay for more stable behavior across variable frame times. Capacity is clamped to the active WebGPU storage-buffer and compute-dispatch limits. Particle simulation still scans the configured capacity each frame; choose a sensible `max` for the target device and benchmark on representative hardware.
 
 ### Animation and spatial queries
 
@@ -204,6 +263,7 @@ npm run check:size     # fails if the core passes 30 KB gzip
 npm test               # tests of the built files
 npm run bench          # 50,000-cube speed test vs three.js (needs Chrome)
 npm run bench:vfx      # VFX particle tests with live FPS and stats (needs Chrome)
+npm run bench:shaders  # WGSL compile, pipeline creation and GPU dispatch timings (needs Chrome/WebGPU)
 npm run bench:size     # small-app bundle size vs three.js
 npm run bench:lines    # top-down sample line count vs a three.js version
 npm run build:site     # site/dist
