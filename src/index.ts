@@ -26,4 +26,5 @@ export { RenderGraph, CompiledRenderGraph, type GraphTextureHandle, type GraphPa
 // Optional utility modules; imported from dedicated subpaths to keep the core lean.
 
 export { createEnvironmentMap, WGSL_EQUIRECT_TO_CUBE, WGSL_ENVIRONMENT_PREFILTER, type EnvironmentMap, type EnvironmentMapOptions } from './modules/environment';
-\nexport { AutomaticPostProcessing, WGSL_AUTOMATIC_POST_PROCESSING, type PostProcessingOptions, type PostProcessingConfiguration } from './modules/automatic-post-processing';\n
+
+export { AutomaticPostProcessing, WGSL_AUTOMATIC_POST_PROCESSING, type PostProcessingOptions, type PostProcessingConfiguration } from './modules/automatic-post-processing';
