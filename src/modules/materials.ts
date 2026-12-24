@@ -59,7 +59,7 @@ function validateDescriptor(descriptor: ShaderMaterialDescriptor): void {
 export class MaterialSystem {
   readonly device: GPUDevice;
   readonly format: GPUTextureFormat;
-  private readonly pipelineCache = new Map<string, Promise<GPURenderPipeline>>();
+  private readonly pipelineCache = new Map<string, Promise<{ pipeline: GPURenderPipeline; layout: GPUBindGroupLayout }>>();
 
   constructor(device: GPUDevice, format: GPUTextureFormat) {
     this.device = device;
@@ -93,14 +93,6 @@ export class MaterialSystem {
       });
     }
     entries.sort((a, b) => a.binding - b.binding);
-    const layout = this.device.createBindGroupLayout({
-      label: descriptor.label ? `${descriptor.label}-layout` : 'b3-material-layout',
-      entries,
-    });
-    const pipelineLayout = this.device.createPipelineLayout({
-      label: descriptor.label ?? 'b3-material-pipeline-layout',
-      bindGroupLayouts: [layout],
-    });
     const key = JSON.stringify({
       code: descriptor.code,
       format: descriptor.format,
@@ -118,13 +110,21 @@ export class MaterialSystem {
         sampler: entry.sampler,
       })),
     });
-    let pipelinePromise = this.pipelineCache.get(key);
-    if (!pipelinePromise) {
-      pipelinePromise = this.buildPipeline(descriptor, pipelineLayout);
-      this.pipelineCache.set(key, pipelinePromise);
-      pipelinePromise.catch(() => this.pipelineCache.delete(key));
+    let cached = this.pipelineCache.get(key);
+    if (!cached) {
+      const layout = this.device.createBindGroupLayout({
+        label: descriptor.label ? `${descriptor.label}-layout` : 'b3-material-layout',
+        entries,
+      });
+      const pipelineLayout = this.device.createPipelineLayout({
+        label: descriptor.label ?? 'b3-material-pipeline-layout',
+        bindGroupLayouts: [layout],
+      });
+      cached = this.buildPipeline(descriptor, pipelineLayout).then((pipeline) => ({ pipeline, layout }));
+      this.pipelineCache.set(key, cached);
+      cached.catch(() => this.pipelineCache.delete(key));
     }
-    const pipeline = await pipelinePromise;
+    const { pipeline, layout } = await cached;
     const uniformBuffer = this.device.createBuffer({
       label: descriptor.label ? `${descriptor.label}-uniforms` : 'b3-material-uniforms',
       size: uniformSize,
