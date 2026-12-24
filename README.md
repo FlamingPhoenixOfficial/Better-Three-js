@@ -168,10 +168,12 @@ The shader compiler normalizes common rich-text punctuation (smart quotes, typog
 Custom shader materials can also be assigned to normal world entities. The renderer keeps its existing GPU culling, indirect instancing and shadow-map path. Entities are batched by geometry, texture **and material**, so entities using the same material remain instanced together.
 
 ```ts
+import { WGSL_MESH_MATERIAL } from 'better-three-js';
+
 const meshMaterial = await game.renderer.createMeshMaterial({
   label: 'tinted-world-mesh',
   uniformSize: 16,
-  code: MESH_MATERIAL_WGSL, // WGSL follows the built-in mesh interface below
+  code: WGSL_MESH_MATERIAL,
 });
 
 meshMaterial.setUniforms(new Float32Array([1.0, 0.35, 0.12, 1.0]));
