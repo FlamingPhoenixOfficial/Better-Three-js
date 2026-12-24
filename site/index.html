@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0b0f17" />
   <title>Better-Three-js — WebGPU game engine toolkit</title>
-  <meta name="description" content="A compact, WebGPU-first 3D game toolkit with GPU particles, ECS, A* pathfinding, collision detection, scene serialization and interactive benchmarks." />
+  <meta name="description" content="A compact, WebGPU-first 3D game toolkit with instanced mesh materials, a render graph, PBR, post-processing, GPU profiling, particles, ECS and interactive benchmarks." />
   <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
@@ -62,7 +62,11 @@
       <article class="feature-card"><span class="feature-icon">05</span><h3>Property animation</h3><p>Numeric tweens with easing, delay, repeat, yoyo, completion callbacks and a manager designed for game-loop updates.</p><code>better-three-js/animation</code></article>
       <article class="feature-card"><span class="feature-icon">06</span><h3>Spatial queries</h3><p>3D AABB overlap, point containment, ray/AABB and ray/sphere tests with bounded ray distances and safe degenerate handling.</p><code>better-three-js/spatial</code></article>
       <article class="feature-card"><span class="feature-icon">07</span><h3>Custom WGSL shaders</h3><p>Compile native WebGPU shaders with line-aware diagnostics. Reusable noise, HSV, Fresnel, ACES tone mapping and fullscreen-triangle shader chunks.</p><code>better-three-js/shaders</code><p><a href="./shader-playground.html">Open the live WGSL editor ↗</a></p></article>
-      <article class="feature-card"><span class="feature-icon">08</span><h3>Shader materials</h3><p>Build cached GPU render pipelines with typed uniform uploads, explicit texture and sampler slots, and one-call render-pass binding.</p><code>renderer.createMaterial()</code></article>
+      <article class="feature-card"><span class="feature-icon">08</span><h3>Shader materials</h3><p>Build cached GPU render pipelines with typed uniforms and explicit texture/sampler slots. Assign mesh-compatible materials to world entities without losing GPU culling or instancing.</p><code>renderer.createMeshMaterial()</code></article>
+      <article class="feature-card"><span class="feature-icon">09</span><h3>Render graph</h3><p>Declare texture reads and writes, schedule producer/consumer passes automatically, detect dependency cycles and alias compatible transient textures.</p><code>better-three-js/render-graph</code></article>
+      <article class="feature-card"><span class="feature-icon">10</span><h3>Physically based materials</h3><p>Metallic/roughness shading with GGX, Fresnel, environment cube lighting, PCF shadows and ACES tone mapping.</p><code>better-three-js/pbr</code></article>
+      <article class="feature-card"><span class="feature-icon">11</span><h3>Post-processing</h3><p>Fullscreen and compute passes for bloom, depth of field, Gaussian blur, vignette, chromatic aberration and custom WGSL effects.</p><code>better-three-js/post-processing</code></article>
+      <article class="feature-card"><span class="feature-icon">12</span><h3>GPU profiling</h3><p>CPU submission timing, cull/shadow/main GPU timestamps, batch and instance counters, plus repeatable median-based Three.js comparisons.</p><code>renderer.gpuCullMs / renderer.gpuMainMs</code></article>
     </div>
   </section>
 
