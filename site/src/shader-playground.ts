@@ -1,4 +1,5 @@
-import { createFullscreenPipeline, normalizeWGSLSource, WGSL_COLOR, WGSL_NOISE } from 'better-three-js/shaders';
+import { MaterialSystem, type ShaderMaterial } from 'better-three-js/materials';
+import { normalizeWGSLSource, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX, WGSL_NOISE } from 'better-three-js/shaders';
 
 const presets: Record<string, string> = {
   aurora: `struct Globals {
@@ -66,9 +67,8 @@ const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
 
 let device: GPUDevice | null = null;
 let context: GPUCanvasContext | null = null;
-let pipeline: GPURenderPipeline | null = null;
-let uniformBuffer: GPUBuffer | null = null;
-let bindGroup: GPUBindGroup | null = null;
+let materialSystem: MaterialSystem | null = null;
+let material: ShaderMaterial | null = null;
 let pointerX = 0.5;
 let pointerY = 0.5;
 let startTime = performance.now();
@@ -100,7 +100,7 @@ function resize(): void {
 }
 
 async function compile(): Promise<void> {
-  if (!device || !uniformBuffer) return;
+  if (!device || !materialSystem) return;
   const generation = ++compileGeneration;
   compileButton.disabled = true;
   setStatus('Compiling WGSL…');
@@ -111,12 +111,7 @@ async function compile(): Promise<void> {
       label: 'shader-playground-user-fragment',
     });
     if (generation !== compileGeneration) return;
-    const nextBindGroup = device.createBindGroup({
-      layout: nextPipeline.getBindGroupLayout(0),
-      entries: [{ binding: 0, resource: { buffer: uniformBuffer } }],
-    });
-    pipeline = nextPipeline;
-    bindGroup = nextBindGroup;
+    material = nextMaterial;
     setStatus('Compiled successfully', 'ok');
     showDiagnostics(normalized.replacements > 0
       ? `Compiled successfully. Normalized ${normalized.replacements} rich-text character(s) to WGSL-safe punctuation.`
@@ -134,7 +129,7 @@ async function compile(): Promise<void> {
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  if (!device || !context || !uniformBuffer || !pipeline || !bindGroup) return;
+  if (!device || !context || !material) return;
   if (now - lastFrame < 15) return;
   lastFrame = now;
   resize();
@@ -145,7 +140,7 @@ function frame(now: number): void {
   uniforms[3] = canvas.height;
   uniforms[4] = pointerX;
   uniforms[5] = pointerY;
-  device.queue.writeBuffer(uniformBuffer, 0, uniforms);
+  material.setUniforms(uniforms);
   const encoder = device.createCommandEncoder({ label: 'shader-playground-frame' });
   const pass = encoder.beginRenderPass({
     colorAttachments: [{
@@ -155,8 +150,7 @@ function frame(now: number): void {
       storeOp: 'store',
     }],
   });
-  pass.setPipeline(pipeline);
-  pass.setBindGroup(0, bindGroup);
+  material.bind(pass);
   pass.draw(3);
   pass.end();
   device.queue.submit([encoder.finish()]);
@@ -175,7 +169,7 @@ async function main(): Promise<void> {
     device = await adapter.requestDevice();
     context = canvas.getContext('webgpu')!;
     context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
-    uniformBuffer = device.createBuffer({ label: 'shader-playground-uniforms', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    materialSystem = new MaterialSystem(device, navigator.gpu.getPreferredCanvasFormat());
     editor.value = presets.aurora;
     updateLineCount();
     await compile();
