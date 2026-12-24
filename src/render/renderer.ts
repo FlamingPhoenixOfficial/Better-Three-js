@@ -646,8 +646,8 @@ export class Renderer {
       const cpass = enc.beginComputePass(timedCull ? {
         timestampWrites: {
           querySet: this.querySet!,
-          beginningOfPassWriteIndex: 4,
-          endOfPassWriteIndex: 5,
+          beginningOfPassWriteIndex: 0,
+          endOfPassWriteIndex: 1,
         },
       } : undefined);
       cpass.setPipeline(this.cullPipeline);
@@ -704,8 +704,8 @@ export class Renderer {
       ...(timing ? {
         timestampWrites: {
           querySet: this.querySet!,
-          beginningOfPassWriteIndex: 0,
-          endOfPassWriteIndex: 1,
+          beginningOfPassWriteIndex: 4,
+          endOfPassWriteIndex: 5,
         },
       } : {}),
     });
