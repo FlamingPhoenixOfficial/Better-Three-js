@@ -406,7 +406,7 @@ export class Renderer {
     this.depthTexture = this.device.createTexture({
       size: [Math.max(1, width), Math.max(1, height), 1],
       format: 'depth24plus',
-      usage: GPUTextureUsage.RENDER_ATTACHMENT,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     });
     this.depthView = this.depthTexture.createView();
   }
@@ -609,8 +609,13 @@ export class Renderer {
     return vfx;
   }
 
-  /** Run culling, the shadow pass and the main pass, then submit. Returns the draw call count. */
-  render(clear: [number, number, number, number], dt = 1 / 60): number {
+  /** Current sampleable depth texture, useful for depth-aware post-processing. */
+  get depthTextureResource(): GPUTexture | null {
+    return this.depthTexture;
+  }
+
+  /** Run culling, shadows and the main pass. Pass an output view to render offscreen. */
+  render(clear: [number, number, number, number], dt = 1 / 60, targetView?: GPUTextureView): number {
     if (!this.depthView) return 0;
     const active: Batch[] = [];
     for (const b of this.batches) {
@@ -655,7 +660,7 @@ export class Renderer {
       }
     }
 
-    const colorView = this.gpu.context.getCurrentTexture().createView();
+    const colorView = targetView ?? this.gpu.context.getCurrentTexture().createView();
     const timing = this.querySet !== null && !this.queryBusy;
     const pass = enc.beginRenderPass({
       colorAttachments: [{
