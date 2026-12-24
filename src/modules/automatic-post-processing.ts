@@ -76,7 +76,9 @@ export class AutomaticPostProcessing {
   private pipeline: GPURenderPipeline | null = null;
   private sampler: GPUSampler;
   private params: GPUBuffer;
-  private configuration: PostProcessingConfiguration = validate({ toneMapping: 'none' });
+  // Optional post-processing must never intercept the default renderer path.
+  // `configure()` is the explicit opt-in that creates the pipeline and enables it.
+  private configuration: PostProcessingConfiguration = validate({ enabled: false, toneMapping: 'none' });
   private cachedSource: GPUTextureView | null = null;
   private cachedBindGroup: GPUBindGroup | null = null;
   private readonly uniformData = new Float32Array(4);
