@@ -23,6 +23,7 @@ export default defineConfig({
         collision: 'src/modules/collision.ts',
         scene: 'src/modules/scene.ts',
         shaders: 'src/modules/shaders.ts',
+        materials: 'src/modules/materials.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },
