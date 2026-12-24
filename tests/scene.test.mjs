@@ -63,7 +63,13 @@ test('scene-format migrations upgrade older document versions', () => {
   assert.throws(() => serializer.parse(JSON.stringify({ ...legacy, version: 3 })), /Unsupported/);
 });
 
-test('scene migrations must advance the document version', () => {\n  const serializer = new SceneSerializer();\n  serializer.registerMigration(1, (scene) => scene);\n  assert.throws(() => serializer.parse(JSON.stringify({ format: 'better-three-js-scene', version: 1, entities: [] })), /advance/);\n});\n\ntest('scene validation rejects duplicate IDs, missing parents and hierarchy cycles', () => {
+test('scene migrations must advance the document version', () => {
+  const serializer = new SceneSerializer();
+  serializer.registerMigration(1, (scene) => scene);
+  assert.throws(() => serializer.parse(JSON.stringify({ format: 'better-three-js-scene', version: 1, entities: [] })), /advance/);
+});
+
+test('scene validation rejects duplicate IDs, missing parents and hierarchy cycles', () => {
   const serializer = new SceneSerializer();
   const base = sampleScene();
   assert.throws(() => serializer.stringify({ ...base, entities: [base.entities[0], base.entities[0]] }), /unique/);
