@@ -93,7 +93,7 @@ import { compileWGSL, WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX } from 'bet
 
 ```ts
 import {
-  compileWGSL, WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX,
+  compileWGSL, createFullscreenPipeline, WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX,
 } from 'better-three-js/shaders';
 
 const source = `
@@ -113,10 +113,10 @@ const source = `
 const shaderModule = await compileWGSL(game.renderer.device, source, {
   label: 'my-procedural-material',
 });
-// Use shaderModule to create your own render/compute pipeline with WebGPU.
+// Or build a reusable full-screen render pipeline directly:\nconst pipeline = await createFullscreenPipeline(game.renderer.device, fragmentSource, {\n  format: navigator.gpu.getPreferredCanvasFormat(),\n  label: 'procedural-background',\n});
 ```
 
-The toolkit intentionally exposes native WebGPU shader modules rather than a renderer-specific material abstraction. You own pipeline layouts, bind groups, render targets and pipeline state, so custom passes remain compatible with native WebGPU workflows. Compilation errors throw `ShaderCompilationError` with line/column diagnostics.
+`createFullscreenPipeline()` composes the shared full-screen vertex stage with your fragment source and creates an auto-layout render pipeline. It is ideal for post-processing, procedural backgrounds and full-screen effects; bind groups and render targets remain under your control. Compilation errors throw `ShaderCompilationError` with line/column diagnostics. Try the [live WGSL playground](https://flamingphoenixofficial.github.io/Better-Three-js/shader-playground.html) to edit and preview shaders in a WebGPU browser.
 
 ### Particle effects
 
@@ -242,7 +242,7 @@ This serializes scene data; it does not automatically capture GPU resources, liv
 
 ## Docs and demos
 
-- Docs site and live playground: https://flamingphoenixofficial.github.io/Better-Three-js/
+- Docs site and live playground: https://flamingphoenixofficial.github.io/Better-Three-js/\n- Live WGSL shader editor: https://flamingphoenixofficial.github.io/Better-Three-js/shader-playground.html
 - The playground runs the library from source: spinning cube, textured cube, glTF model, 50,000 instanced cubes, VFX particles, and a small top-down game.
 - Benchmark numbers and method: [BENCHMARKS.md](./BENCHMARKS.md)
 
