@@ -27,6 +27,7 @@ export default defineConfig({
       input: {
         main: file('./bench/index.html'),
         vfx: file('./bench/vfx.html'),
+        shaders: file('./bench/shaders.html'),
         samples: file('./bench/samples/index.html'),
       },
     },
