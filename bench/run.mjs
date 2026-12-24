@@ -20,7 +20,7 @@ if (!chrome) {
   process.exit(1);
 }
 
-const RUNS = Math.max(3, Number(process.env.RUNS ?? 3));
+const RUNS = Math.max(3, Number(process.env.RUNS ?? 3) || 3);
 const PORT = 9340;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -146,4 +146,4 @@ if (b3.length && three.length) {
   console.log(`\nMedian FPS ratio (WebGPU engine / Three.js WebGL): ${ratio.toFixed(2)}x. Treat this as a workload-specific API comparison, not a universal engine ranking; GPU timestamp timing is not directly comparable when Three.js lacks a timer-query extension.`);
 }
 console.log('\nJSON ' + JSON.stringify(rows));
-
+await finish(0);
