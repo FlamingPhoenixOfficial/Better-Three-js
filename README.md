@@ -79,7 +79,27 @@ import { createAudio } from 'better-three-js/audio';
 import { save, load, remove, has } from 'better-three-js/save';
 import { loadText, loadJSON, loadImageBitmap } from 'better-three-js/assets';
 import { parseGLTF, loadGLTF, toModel } from 'better-three-js/gltf';
+import { Tween, TweenManager, easing } from 'better-three-js/animation';
+import { raycastAabb, raycastSphere, aabbOverlap3D } from 'better-three-js/spatial';
 ```
+
+### Animation and spatial queries
+
+```js
+const position = { x: 0, y: 0, z: 0 };
+const tweens = new TweenManager();
+tweens.add(position, { x: 10, y: 2, z: 0 }, {
+  duration: 1.5,
+  easing: easing.outCubic,
+  onComplete: () => console.log('arrived'),
+});
+// Call once per fixed update:
+tweens.update(dt);
+
+const hit = raycastAabb([0, 2, 0], [0, -1, 0], [-1, 0, -1], [1, 1, 1]);
+```
+
+`Tween` supports delay, finite repeats, yoyo playback, easing and lifecycle callbacks. `TweenManager` owns multiple tweens. Spatial helpers provide AABB overlap/point tests and raycasts against AABBs and spheres. These are renderer-independent optional modules; they do not change the core bundle.
 
 ## Docs and demos
 
