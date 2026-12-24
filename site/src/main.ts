@@ -294,6 +294,12 @@ async function main(): Promise<void> {
   try {
     game = await createGame({ canvas, background: 0x0e1420 });
     (window as unknown as { betterGame: Game }).betterGame = game;
+    game.renderer.device.addEventListener('uncapturederror', (event) => {
+      reportRuntimeError(event.error.message);
+    });
+    void game.renderer.device.lost.then((info) => {
+      reportRuntimeError(`WebGPU device lost: ${info.message || info.reason}`);
+    });
   } catch (err) {
     hintEl.textContent = 'WebGPU is not available in this browser.';
     showErrorScreen((err as Error).message, stage);
@@ -315,5 +321,49 @@ async function main(): Promise<void> {
   });
 }
 
-initFeatureLabs();
+// Start the renderer independently of the optional systems labs. A lab setup
+// failure must never prevent the WebGPU playground from booting.
 void main();
+
+try {
+  initFeatureLabs();
+} catch (err) {
+  console.error('Feature labs failed to initialize:', err);
+  const labs = document.getElementById('feature-labs');
+  if (labs) {
+    const notice = document.createElement('p');
+    notice.className = 'hint';
+    notice.setAttribute('role', 'alert');
+    notice.textContent = `Some feature labs could not start: ${err instanceof Error ? err.message : String(err)}`;
+    labs.prepend(notice);
+  }
+}
+
+// Surface asynchronous WebGPU validation/device errors in the page instead of
+// leaving users with a silent black canvas and no diagnostic information.
+let runtimeErrorEl: HTMLDivElement | null = null;
+function reportRuntimeError(message: string): void {
+  console.error(message);
+  if (!runtimeErrorEl) {
+    runtimeErrorEl = document.createElement('div');
+    runtimeErrorEl.setAttribute('role', 'alert');
+    runtimeErrorEl.style.cssText = [
+      'position:absolute', 'inset:0', 'z-index:60', 'display:flex',
+      'align-items:center', 'justify-content:center', 'padding:24px',
+      'background:rgba(10,14,22,.96)', 'color:#fff',
+      'font:14px/1.6 ui-monospace,monospace', 'white-space:pre-wrap',
+      'overflow:auto',
+    ].join(';');
+    stage.append(runtimeErrorEl);
+  }
+  runtimeErrorEl.textContent = `Renderer error\n\n${message}`;
+}
+
+window.addEventListener('error', (event) => {
+  if (event.error) reportRuntimeError(event.error.stack ?? event.error.message);
+});
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason;
+  reportRuntimeError(reason instanceof Error ? (reason.stack ?? reason.message) : String(reason));
+});
+
