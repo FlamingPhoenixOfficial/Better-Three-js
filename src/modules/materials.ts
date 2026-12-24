@@ -169,7 +169,8 @@ export class MaterialSystem {
 export class ShaderMaterial {
   readonly pipeline: GPURenderPipeline;
   readonly uniformBuffer: GPUBuffer;
-  readonly bindGroup: GPUBindGroup;
+  private _bindGroup: GPUBindGroup;
+  get bindGroup(): GPUBindGroup { return this._bindGroup; }
   readonly label: string;
   readonly uniformSize: number;
   private readonly device: GPUDevice;
@@ -195,7 +196,7 @@ export class ShaderMaterial {
     this.entries = entries;
     this.resources = resources;
     this.label = label;
-    this.bindGroup = this.createBindGroup();
+    this._bindGroup = this.createBindGroup();
   }
 
   /** Upload packed WGSL-compatible uniform bytes to binding 0. */
@@ -219,7 +220,7 @@ export class ShaderMaterial {
       throw new RangeError(`Material binding ${binding} is not a texture or sampler slot.`);
     }
     this.resources.set(binding, resource);
-    (this as { bindGroup: GPUBindGroup }).bindGroup = this.createBindGroup();
+    this._bindGroup = this.createBindGroup();
   }
 
   private createBindGroup(): GPUBindGroup {
