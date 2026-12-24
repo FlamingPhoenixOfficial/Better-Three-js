@@ -1,0 +1,52 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MaterialSystem } from '../dist/materials.js';
+
+function fakeDevice() {
+  const calls = { layouts: 0, pipelines: 0, bindGroups: 0, writes: [] };
+  const device = {
+    queue: { writeBuffer(buffer, offset, data) { calls.writes.push({ buffer, offset, bytes: data.byteLength }); } },
+    createBindGroupLayout(desc) { calls.layouts++; return { desc }; },
+    createPipelineLayout(desc) { return { desc }; },
+    createShaderModule({ code }) { return { code, async getCompilationInfo() { return { messages: [] }; } }; },
+    async createRenderPipelineAsync(desc) { calls.pipelines++; return { desc }; },
+    createBuffer(desc) { return { desc }; },
+    createBindGroup(desc) { calls.bindGroups++; return { desc }; },
+  };
+  return { device, calls };
+}
+const code = '@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(0.0); }\n@fragment fn fs() -> @location(0) vec4f { return vec4f(1.0); }';
+
+test('material system creates typed pipeline and uniform bind group', async () => {
+  const { device, calls } = fakeDevice();
+  const system = new MaterialSystem(device, 'bgra8unorm');
+  const material = await system.create({ code, format: 'bgra8unorm', uniformSize: 64 });
+  assert.equal(material.uniformSize, 64);
+  assert.equal(material.pipeline.desc.fragment.targets[0].format, 'bgra8unorm');
+  material.setUniforms(new Float32Array([1, 2, 3, 4]));
+  assert.equal(calls.writes[0].bytes, 16);
+  assert.equal(calls.bindGroups, 1);
+});
+
+test('material system caches compatible pipelines', async () => {
+  const { device, calls } = fakeDevice();
+  const system = new MaterialSystem(device, 'bgra8unorm');
+  const descriptor = { code, format: 'bgra8unorm' };
+  await system.create(descriptor);
+  await system.create(descriptor);
+  assert.equal(calls.pipelines, 1);
+});
+
+test('material system rejects duplicate or invalid resource bindings', async () => {
+  const { device } = fakeDevice();
+  const system = new MaterialSystem(device, 'bgra8unorm');
+  await assert.rejects(system.create({ code, format: 'bgra8unorm', textures: [{ binding: 1, view: {} },], samplers: [{ binding: 1, sampler: {} }] }), /Duplicate/);
+  await assert.rejects(system.create({ code, format: 'bgra8unorm', uniformSize: 8 }), /at least 16/);
+});
+
+test('material uniform writes validate alignment and bounds', async () => {
+  const { device } = fakeDevice();
+  const material = await new MaterialSystem(device, 'bgra8unorm').create({ code, format: 'bgra8unorm', uniformSize: 32 });
+  assert.throws(() => material.setUniforms(new Uint8Array(8), 2), /multiple of 4/);
+  assert.throws(() => material.setUniforms(new Uint8Array(40)), /exceeds/);
+});
