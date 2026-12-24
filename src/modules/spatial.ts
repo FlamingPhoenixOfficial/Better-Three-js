@@ -31,6 +31,8 @@ export function pointInAabb3D(point: Vec3, min: Vec3, max: Vec3): boolean {
 /** Ray/AABB slab test. Returns the nearest non-negative hit, or null. */
 export function raycastAabb(origin: Vec3, direction: Vec3, min: Vec3, max: Vec3, maxDistance = Infinity): RayHit | null {
   if (![origin, direction, min, max].every(finiteVec) || Number.isNaN(maxDistance) || maxDistance < 0) return null;
+  if (direction[0] ** 2 + direction[1] ** 2 + direction[2] ** 2 < 1e-20) return null;
+  for (let axis = 0; axis < 3; axis++) if (min[axis] > max[axis]) return null;
   let near = 0;
   let far = maxDistance;
   for (let axis = 0; axis < 3; axis++) {
