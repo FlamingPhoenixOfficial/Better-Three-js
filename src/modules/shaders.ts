@@ -296,10 +296,17 @@ struct PbrParams {
   roughness: f32,
   environmentIntensity: f32,
   exposure: f32,
+  mapFlags: vec4f,
+  emissiveFactor: vec4f,
 };
 @group(2) @binding(0) var<uniform> pbr: PbrParams;
 @group(2) @binding(1) var environmentMap: texture_cube<f32>;
 @group(2) @binding(2) var environmentSampler: sampler;
+@group(2) @binding(3) var metallicRoughnessMap: texture_2d<f32>;
+@group(2) @binding(4) var normalMap: texture_2d<f32>;
+@group(2) @binding(5) var occlusionMap: texture_2d<f32>;
+@group(2) @binding(6) var emissiveMap: texture_2d<f32>;
+@group(2) @binding(7) var materialMapSampler: sampler;
 struct MeshOut {
   @builtin(position) position: vec4f,
   @location(0) normal: vec3f,
@@ -369,9 +376,18 @@ fn fs(input: MeshOut) -> @location(0) vec4f {
   let texel = textureSample(baseColorMap, baseColorSampler, input.uv);
   let base = max(pbr.baseColor.rgb * input.color.rgb * texel.rgb, vec3f(0.0));
   let alpha = pbr.baseColor.a * input.color.a * texel.a;
-  let metallic = clamp(pbr.metallic, 0.0, 1.0);
-  let roughness = clamp(pbr.roughness, 0.045, 1.0);
-  let n = normalize(input.normal);
+  let mrSample = textureSample(metallicRoughnessMap, materialMapSampler, input.uv);
+  let metallic = clamp(pbr.metallic * select(1.0, mrSample.b, pbr.mapFlags.x > 0.5), 0.0, 1.0);
+  let roughness = clamp(pbr.roughness * select(1.0, mrSample.g, pbr.mapFlags.x > 0.5), 0.045, 1.0);
+  var n = normalize(input.normal);
+  if (pbr.mapFlags.y > 0.5) {
+    let tangentDeriv = dpdx(input.worldPos) * dpdy(input.uv).y - dpdy(input.worldPos) * dpdx(input.uv).y;
+    let bitangentDeriv = -dpdx(input.worldPos) * dpdy(input.uv).x + dpdy(input.worldPos) * dpdx(input.uv).x;
+    let tangent = normalize(tangentDeriv);
+    let bitangent = normalize(bitangentDeriv);
+    let tangentNormal = textureSample(normalMap, materialMapSampler, input.uv).xyz * 2.0 - vec3f(1.0);
+    n = normalize(mat3x3f(tangent, bitangent, n) * tangentNormal);
+  }
   let v = normalize(cam.eye.xyz - input.worldPos);
   let l = normalize(cam.lightDir.xyz);
   let h = normalize(v + l);
@@ -396,9 +412,13 @@ fn fs(input: MeshOut) -> @location(0) vec4f {
   let prefiltered = textureSampleLevel(environmentMap, environmentSampler, reflection, lod).rgb;
   let ambientDiffuse = irradiance * base * (1.0 - metallic);
   let ambientSpecular = prefiltered * fresnelSchlick(nDotV, f0);
-  let ambient = (ambientDiffuse + ambientSpecular) * pbr.environmentIntensity + cam.ambient.rgb * base * (1.0 - metallic);
+  let aoSample = textureSample(occlusionMap, materialMapSampler, input.uv).r;
+  let ao = select(1.0, aoSample, pbr.mapFlags.z > 0.5);
+  let emissiveSample = textureSample(emissiveMap, materialMapSampler, input.uv).rgb;
+  let emissive = select(vec3f(0.0), emissiveSample * pbr.emissiveFactor.rgb, pbr.mapFlags.w > 0.5);
+  let ambient = ((ambientDiffuse + ambientSpecular) * pbr.environmentIntensity + cam.ambient.rgb * base * (1.0 - metallic)) * ao;
 
-  let mapped = toneMapAces(max((direct + ambient) * pbr.exposure, vec3f(0.0)));
+  let mapped = toneMapAces(max((direct + ambient + emissive) * pbr.exposure, vec3f(0.0)));
   return vec4f(linearToSrgb(mapped), alpha);
 }
 `;
