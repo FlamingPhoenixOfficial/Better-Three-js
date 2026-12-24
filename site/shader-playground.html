@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#090e17" />
+  <title>WGSL Shader Playground — Better-Three-js</title>
+  <meta name="description" content="Edit, compile and preview custom WGSL shaders live with Better-Three-js and WebGPU." />
+  <style>
+    :root{color-scheme:dark;--bg:#090e17;--panel:#111a29;--line:#293a53;--text:#e7eef9;--muted:#91a4bf;--cyan:#55d6e8;--orange:#ff9a4d;--green:#83dfb1}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#1a2a42,var(--bg) 60%);color:var(--text);font:14px/1.55 system-ui,sans-serif}
+    a{color:var(--cyan);text-decoration:none}.shell{width:min(1400px,calc(100% - 32px));margin:auto}.top{padding:24px 0;border-bottom:1px solid var(--line)}.top h1{margin:0;font-size:clamp(27px,4vw,42px);letter-spacing:-.05em}.top p{color:var(--muted);margin:5px 0 0}.eyebrow{color:var(--cyan);font-size:10px;font-weight:800;letter-spacing:.16em}
+    .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:15px 0}.toolbar button,.toolbar select{border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);padding:8px 12px;font:inherit;cursor:pointer}.toolbar .run{background:var(--orange);border-color:var(--orange);color:#201409;font-weight:800}.status{margin-left:auto;color:var(--muted);font-size:12px}.status.ok{color:var(--green)}.status.error{color:#ff8585}
+    .workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(340px,.9fr);gap:14px;align-items:stretch}.panel{min-width:0;border:1px solid var(--line);border-radius:12px;background:linear-gradient(145deg,#141f30,#0e1724);overflow:hidden}.panel-head{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.12em}.editor-wrap{position:relative;min-height:570px;background:#080f19}textarea{display:block;width:100%;height:570px;resize:vertical;border:0;outline:0;background:transparent;color:#cce4f5;padding:18px;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto;caret-color:var(--orange)}
+    .preview-wrap{padding:12px}.preview{display:block;width:100%;aspect-ratio:16/10;border:1px solid var(--line);border-radius:8px;background:#080f19;touch-action:none}.preview-note{color:var(--muted);font-size:11px;margin:8px 2px 16px}.diagnostics{padding:12px 14px;border-top:1px solid var(--line);min-height:110px}.diagnostics h3{margin:0 0 8px;font-size:12px}.diagnostics pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#ffb4a8;font:11px/1.5 ui-monospace,monospace}.diagnostics .empty{color:var(--green)}.foot{padding:18px 0 35px;color:var(--muted);font-size:11px}
+    @media(max-width:850px){.workspace{grid-template-columns:1fr}.editor-wrap,textarea{min-height:400px;height:400px}.status{width:100%;margin:0}}
+  </style>
+</head>
+<body>
+  <header class="top"><div class="shell"><p class="eyebrow">BETTER-THREE-JS / SHADER LAB</p><h1>Live WGSL playground</h1><p>Edit a fragment shader, compile it on your WebGPU device and see the result immediately. Nothing is uploaded; your code stays in this browser tab.</p></div></header>
+  <main class="shell">
+    <div class="toolbar">
+      <select id="preset" aria-label="Shader preset"><option value="aurora">Aurora</option><option value="plasma">Plasma</option><option value="noise">Noise field</option></select>
+      <button id="compile" class="run">Compile &amp; run</button>
+      <button id="reset">Reset source</button>
+      <span id="status" class="status">Checking WebGPU…</span>
+    </div>
+    <div class="workspace">
+      <section class="panel"><div class="panel-head"><span>Fragment WGSL</span><span id="line-count">—</span></div><div class="editor-wrap"><textarea id="source" spellcheck="false" aria-label="WGSL fragment shader source"></textarea></div></section>
+      <section class="panel"><div class="panel-head"><span>Live preview</span><span>WebGPU / fullscreen triangle</span></div><div class="preview-wrap"><canvas id="preview" class="preview"></canvas><p class="preview-note">Move your pointer over the preview to drive the <code>globals.mouse</code> uniform. Time and resolution are updated every frame.</p></div><div class="diagnostics"><h3>Compiler diagnostics</h3><pre id="diagnostics" class="empty" aria-live="polite">Ready when you are.</pre></div></section>
+    </div>
+    <p class="foot"><a href="./index.html">← Back to Better-Three-js</a> · Shader API: <code>better-three-js/shaders</code></p>
+  </main>
+  <script type="module" src="./src/shader-playground.ts"></script>
+</body>
+</html>
