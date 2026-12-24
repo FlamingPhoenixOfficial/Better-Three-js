@@ -1,4 +1,4 @@
-import { createFullscreenPipeline } from 'better-three-js/shaders';
+import { createFullscreenPipeline, WGSL_COLOR, WGSL_NOISE } from 'better-three-js/shaders';
 
 const presets: Record<string, string> = {
   aurora: `struct Globals {
@@ -106,7 +106,7 @@ async function compile(): Promise<void> {
   setStatus('Compiling WGSL…');
   showDiagnostics('Requesting compiler diagnostics…');
   try {
-    const nextPipeline = await createFullscreenPipeline(device, editor.value, {
+    const nextPipeline = await createFullscreenPipeline(device, `${WGSL_COLOR}\n${WGSL_NOISE}\n${editor.value}`, {
       format: navigator.gpu.getPreferredCanvasFormat(),
       label: 'shader-playground-user-fragment',
     });
