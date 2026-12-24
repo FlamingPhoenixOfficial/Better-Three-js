@@ -46,7 +46,7 @@ fn fs(input: B3FullscreenOut) -> @location(0) vec4f {
   var color = vec3f(red, green, blue) * max(params.exposure, 0.0);
   if (params.toneMapping > 0.5) { color = aces(color); }
   let vignette = 1.0 - clamp(dot(centered, centered) * params.vignette, 0.0, 0.95);
-  return vec4f(linearToSrgb(color * vignette), 1.0);
+  return vec4f(color * vignette, 1.0);
 }
 `;
 
@@ -76,7 +76,9 @@ export class AutomaticPostProcessing {
   private pipeline: GPURenderPipeline | null = null;
   private sampler: GPUSampler;
   private params: GPUBuffer;
-  private configuration: PostProcessingConfiguration = validate({});
+  private configuration: PostProcessingConfiguration = validate({ toneMapping: 'none' });
+  private cachedSource: GPUTextureView | null = null;
+  private cachedBindGroup: GPUBindGroup | null = null;
   private readonly uniformData = new Float32Array(4);
 
   constructor(device: GPUDevice, format: GPUTextureFormat) {
@@ -100,6 +102,8 @@ export class AutomaticPostProcessing {
       });
     }
     this.configuration = next;
+    this.cachedSource = null;
+    this.cachedBindGroup = null;
     this.uniformData[0] = next.exposure;
     this.uniformData[1] = next.vignette;
     this.uniformData[2] = next.chromaticAberration;
@@ -111,14 +115,18 @@ export class AutomaticPostProcessing {
   encode(encoder: GPUCommandEncoder, source: GPUTextureView, target: GPUTextureView): void {
     if (!this.configuration.enabled) return;
     if (!this.pipeline) throw new Error('Call configure() before enabling automatic post-processing.');
-    const bindGroup = this.device.createBindGroup({
-      layout: this.pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: source },
-        { binding: 1, resource: this.sampler },
-        { binding: 2, resource: { buffer: this.params } },
-      ],
-    });
+    if (this.cachedSource !== source || !this.cachedBindGroup) {
+      this.cachedBindGroup = this.device.createBindGroup({
+        layout: this.pipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: source },
+          { binding: 1, resource: this.sampler },
+          { binding: 2, resource: { buffer: this.params } },
+        ],
+      });
+      this.cachedSource = source;
+    }
+    const bindGroup = this.cachedBindGroup;
     const pass = encoder.beginRenderPass({
       colorAttachments: [{ view: target, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
     });
