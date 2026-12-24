@@ -13,7 +13,7 @@ fn fs(input: B3FullscreenOut) -> @location(0) vec4f {
   let uv = input.uv;
   let aspect = globals.resolution.x / max(globals.resolution.y, 1.0);
   let p = (uv - vec2f(0.5)) * vec2f(aspect, 1.0);
-  let drift = globals.time * 0.18;
+  let drift = globals.time * 0.18 + (globals.mouse.x - 0.5) * 0.9;
   let wave = sin(p.x * 7.0 + drift + sin(p.y * 5.0 - drift) * 1.4);
   let band = exp(-abs(p.y - wave * 0.12 - 0.12) * 13.0);
   let glow = exp(-abs(p.y + wave * 0.08 + 0.18) * 8.0);
@@ -47,7 +47,7 @@ fn fs(input: B3FullscreenOut) -> @location(0) vec4f {
 
 @fragment
 fn fs(input: B3FullscreenOut) -> @location(0) vec4f {
-  let uv = input.uv * 5.0;
+  let uv = input.uv * 5.0 + (globals.mouse - vec2f(0.5)) * 1.2;
   let n = b3ValueNoise(uv + vec2f(globals.time * 0.12, globals.time * 0.08));
   let ridge = 1.0 - abs(n * 2.0 - 1.0);
   let color = mix(vec3f(0.015, 0.04, 0.11), vec3f(0.18, 0.82, 0.92), ridge);
