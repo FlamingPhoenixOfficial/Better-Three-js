@@ -1,6 +1,7 @@
 import type { Vec3 } from '../core/math';
 import type { Color, Texture } from '../types';
 export type VfxBlend = 'add' | 'alpha';
+export type VfxShape = 'sphere' | 'box' | 'cone';
 export interface VfxOptions {
     /** Max particles in this emitter's buffer. Default 10000. */
     max?: number;
@@ -43,6 +44,16 @@ export interface VfxOptions {
      * Set at creation. Default false.
      */
     sort?: boolean;
+    /** Spawn volume: sphere (default), box, or upward-facing cone. */
+    shape?: VfxShape;
+    /** Cone half-angle in radians. Default π/6; used with shape: 'cone'. */
+    coneAngle?: number;
+    /** Random initial billboard rotation in radians. Default [0, 2π]. */
+    rotation?: number | [number, number];
+    /** Angular velocity in radians/second. Default 0. */
+    spin?: number;
+    /** Procedural force-field strength in units/s². Default 0 (disabled). */
+    turbulence?: number;
     /** Seconds simulated before the first frame. Default 0. */
     prewarm?: number;
 }
@@ -92,6 +103,12 @@ export declare class Vfx {
     private lifeMax;
     private sizeStart;
     private sizeEnd;
+    private rotationMin;
+    private rotationMax;
+    private spin;
+    private turbulence;
+    private shape;
+    private coneAngle;
     private colorA;
     private colorB;
     private autoRate;

@@ -1,19 +1,26 @@
 import { a as e, c as t, i as n, n as r, o as i, r as a, s as o, t as s } from "./gltf-DMWPBEIV.js";
+import { MaterialSystem as c, ShaderMaterial as l } from "./materials.js";
+import { AutomaticPostProcessing as u, WGSL_AUTOMATIC_POST_PROCESSING as d } from "./automatic-post-processing.js";
+import { ShaderCompilationError as f, WGSL_MESH_MATERIAL as p, WGSL_PBR_MESH as m, compileWGSL as h, normalizeWGSLSource as g } from "./shaders.js";
+import { createPbrMeshMaterial as _ } from "./pbr.js";
+import { WGSL_BLOOM_COMPOSITE as v, WGSL_BLOOM_THRESHOLD as y, WGSL_DEPTH_OF_FIELD as b, WGSL_GAUSSIAN_BLUR as x, WGSL_SCREEN_SPACE as S, createComputePass as C, createFullscreenPass as ee } from "./post-processing.js";
+import { CompiledRenderGraph as te, RenderGraph as ne } from "./render-graph.js";
+import { WGSL_ENVIRONMENT_PREFILTER as re, WGSL_EQUIRECT_TO_CUBE as ie, createEnvironmentMap as ae } from "./environment.js";
 // src/gpu/device.ts
-var c = class extends Error {
+var w = class extends Error {
 	constructor(e) {
 		super(e), this.name = "WebGPUUnsupportedError";
 	}
 };
-function l() {
+function T() {
 	return typeof navigator < "u" && "gpu" in navigator && !!navigator.gpu;
 }
-async function u(e) {
-	if (!l()) throw new c("This browser has no WebGPU. Use a recent Chrome, Edge, Firefox or Safari.");
+async function oe(e) {
+	if (!T()) throw new w("This browser has no WebGPU. Use a recent Chrome, Edge, Firefox or Safari.");
 	let t = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
-	if (!t) throw new c("WebGPU is present, but this device has no usable graphics adapter.");
+	if (!t) throw new w("WebGPU is present, but this device has no usable graphics adapter.");
 	let n = t.features.has("timestamp-query"), r = await t.requestDevice(n ? { requiredFeatures: ["timestamp-query"] } : {}), i = e.getContext("webgpu");
-	if (!i) throw new c("Could not get a WebGPU context from the canvas.");
+	if (!i) throw new w("Could not get a WebGPU context from the canvas.");
 	let a = navigator.gpu.getPreferredCanvasFormat();
 	return i.configure({
 		device: r,
@@ -27,17 +34,17 @@ async function u(e) {
 		timestamps: n
 	};
 }
-function d(e, t) {
+function se(e, t) {
 	let n = document.createElement("div");
 	n.setAttribute("role", "alert"), n.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:16px/1.5 system-ui,sans-serif;color:#f3f6fb;background:rgba(10,14,22,0.94);z-index:50;white-space:pre-wrap", n.textContent = e;
 	let r = t ?? document.body;
 	return getComputedStyle(r).position === "static" && (r.style.position = "relative"), r.appendChild(n), n;
 }
 // src/core/math.ts
-function f(e, t, n) {
+function E(e, t, n) {
 	return e < t ? t : e > n ? n : e;
 }
-function p(e, t) {
+function D(e, t) {
 	let n = e[0], r = e[1], i = e[2], a = e[3], o = t[0], s = t[1], c = t[2], l = t[3];
 	return [
 		a * o + n * l + r * c - i * s,
@@ -46,14 +53,14 @@ function p(e, t) {
 		a * l - n * o - r * s - i * c
 	];
 }
-function m(e, t, n) {
+function O(e, t, n) {
 	let r = Math.cos(e * .5), i = Math.sin(e * .5), a = Math.cos(t * .5), o = Math.sin(t * .5), s = Math.cos(n * .5), c = Math.sin(n * .5);
-	return p([
+	return D([
 		0,
 		o,
 		0,
 		a
-	], p([
+	], D([
 		i,
 		0,
 		0,
@@ -65,7 +72,7 @@ function m(e, t, n) {
 		s
 	]));
 }
-function h(e, t, n, r) {
+function ce(e, t, n, r) {
 	let i = e[0], a = e[1], o = e[2], s = e[3], c = 2 * (a * r - o * n), l = 2 * (o * t - i * r), u = 2 * (i * n - a * t);
 	return [
 		t + s * c + (a * u - o * l),
@@ -73,19 +80,19 @@ function h(e, t, n, r) {
 		r + s * u + (i * l - a * c)
 	];
 }
-function g(e, t, n, r, i, a, o, s, c, l, u, d) {
+function le(e, t, n, r, i, a, o, s, c, l, u, d) {
 	let f = a + a, p = o + o, m = s + s, h = a * f, g = a * p, _ = a * m, v = o * p, y = o * m, b = s * m, x = c * f, S = c * p, C = c * m;
 	e[t] = (1 - (v + b)) * l, e[t + 1] = (g - C) * u, e[t + 2] = (_ + S) * d, e[t + 3] = n, e[t + 4] = (g + C) * l, e[t + 5] = (1 - (h + b)) * u, e[t + 6] = (y - x) * d, e[t + 7] = r, e[t + 8] = (_ - S) * l, e[t + 9] = (y + x) * u, e[t + 10] = (1 - (h + v)) * d, e[t + 11] = i;
 }
-function _(e, t, n, r) {
+function k(e, t, n, r) {
 	let i = 1 / Math.tan(e * .5), a = /* @__PURE__ */ new Float32Array(16);
 	return a[0] = i / t, a[5] = i, a[10] = r / (n - r), a[11] = -1, a[14] = r * n / (n - r), a;
 }
-function v(e, t, n, r, i, a) {
+function A(e, t, n, r, i, a) {
 	let o = /* @__PURE__ */ new Float32Array(16);
 	return o[0] = 2 / (t - e), o[5] = 2 / (r - n), o[10] = 1 / (i - a), o[12] = -(t + e) / (t - e), o[13] = -(r + n) / (r - n), o[14] = i / (i - a), o[15] = 1, o;
 }
-function y(e, t, n = [
+function j(e, t, n = [
 	0,
 	1,
 	0
@@ -97,12 +104,12 @@ function y(e, t, n = [
 	let u = c * a - l * i, d = l * r - s * a, f = s * i - c * r, p = /* @__PURE__ */ new Float32Array(16);
 	return p[0] = s, p[1] = u, p[2] = -r, p[3] = 0, p[4] = c, p[5] = d, p[6] = -i, p[7] = 0, p[8] = l, p[9] = f, p[10] = -a, p[11] = 0, p[12] = -(s * e[0] + c * e[1] + l * e[2]), p[13] = -(u * e[0] + d * e[1] + f * e[2]), p[14] = r * e[0] + i * e[1] + a * e[2], p[15] = 1, p;
 }
-function b(e, t) {
+function M(e, t) {
 	let n = /* @__PURE__ */ new Float32Array(16);
 	for (let r = 0; r < 4; r++) for (let i = 0; i < 4; i++) n[r * 4 + i] = e[i] * t[r * 4] + e[4 + i] * t[r * 4 + 1] + e[8 + i] * t[r * 4 + 2] + e[12 + i] * t[r * 4 + 3];
 	return n;
 }
-function x(e, t = /* @__PURE__ */ new Float32Array(24)) {
+function N(e, t = /* @__PURE__ */ new Float32Array(24)) {
 	let n = e[0], r = e[4], i = e[8], a = e[12], o = e[1], s = e[5], c = e[9], l = e[13], u = e[2], d = e[6], f = e[10], p = e[14], m = e[3], h = e[7], g = e[11], _ = e[15], v = [
 		[
 			m + n,
@@ -148,7 +155,7 @@ function x(e, t = /* @__PURE__ */ new Float32Array(24)) {
 	return t;
 }
 // src/core/color.ts
-function S(e) {
+function P(e) {
 	if (typeof e == "number") {
 		let [t, n, r] = function(e) {
 			return [
@@ -172,9 +179,9 @@ function S(e) {
 	];
 }
 // src/render/shaders.ts
-var C = "\nstruct Camera {\n  viewProj: mat4x4f,\n  lightViewProj: mat4x4f,\n  frustum: array<vec4f, 6>,\n  eye: vec4f,\n  lightDir: vec4f,\n  lightColor: vec4f,\n  ambient: vec4f,\n  misc: vec4f,\n  camRight: vec4f,\n  camUp: vec4f,\n  camForward: vec4f,\n};\n", w = "\nstruct Instance {\n  r0: vec4f,\n  r1: vec4f,\n  r2: vec4f,\n  color: vec4f,\n};\n", T = `
-${C}
-${w}
+var F = "\nstruct Camera {\n  viewProj: mat4x4f,\n  lightViewProj: mat4x4f,\n  frustum: array<vec4f, 6>,\n  eye: vec4f,\n  lightDir: vec4f,\n  lightColor: vec4f,\n  ambient: vec4f,\n  misc: vec4f,\n  camRight: vec4f,\n  camUp: vec4f,\n  camForward: vec4f,\n};\n", I = "\nstruct Instance {\n  r0: vec4f,\n  r1: vec4f,\n  r2: vec4f,\n  color: vec4f,\n};\n", ue = `
+${F}
+${I}
 
 struct Params {
   count: u32,
@@ -210,9 +217,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let slot = atomicAdd(&args[1], 1u);
   visible[slot] = i;
 }
-`, E = `
-${C}
-${w}
+`, de = `
+${F}
+${I}
 
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
@@ -308,9 +315,9 @@ fn fs(in: VOut) -> @location(0) vec4f {
   let color = base.rgb * (sky + diff) + spec;
   return vec4f(color, base.a);
 }
-`, D = "\nstruct Emitter {\n  originSpread: vec4f,\n  velocity: vec4f,\n  gravityDrag: vec4f,\n  lifeSize: vec4f,\n  colorA: vec4f,\n  colorB: vec4f,\n  timing: vec4f,\n  counts: vec4<u32>,\n};\n", O = "\nstruct Particle {\n  posLife: vec4f,\n  velMax: vec4f,\n  misc: vec4f,\n};\n", k = `
-${D}
-${O}
+`, L = "\nstruct Emitter {\n  originSpread: vec4f,\n  velocity: vec4f,\n  gravityDrag: vec4f,\n  lifeSize: vec4f,\n  colorA: vec4f,\n  colorB: vec4f,\n  timing: vec4f,\n  counts: vec4<u32>,\n  motion: vec4f,\n  spawn: vec4f,\n};\n", R = "\nstruct Particle {\n  posLife: vec4f,\n  velMax: vec4f,\n  misc: vec4f,\n};\n", et = `
+${L}
+${R}
 
 @group(0) @binding(0) var<uniform> e: Emitter;
 @group(0) @binding(1) var<storage, read_write> particles: array<Particle>;
@@ -347,7 +354,17 @@ fn simulate(@builtin(global_invocation_id) gid: vec3u) {
   if (life > 0.0) {
     var pos = p.posLife.xyz + p.velMax.xyz * dt;
     var vel = p.velMax.xyz + e.gravityDrag.xyz * dt;
-    vel = vel * clamp(1.0 - e.gravityDrag.w * dt, 0.0, 1.0);
+    if (e.motion.y > 0.0) {
+      let phase = e.timing.z + p.misc.w * 6.2831853;
+      let field = vec3f(
+        sin(pos.y * 0.71 + phase),
+        cos(pos.z * 0.63 - phase),
+        sin(pos.x * 0.79 + phase * 0.73)
+      );
+      vel = vel + field * (e.motion.y * dt);
+    }
+    vel = vel * exp(-max(0.0, e.gravityDrag.w) * dt);
+    p.misc.y = p.misc.y + p.misc.z * dt;
     p.posLife = vec4f(pos, life);
     p.velMax = vec4f(vel, p.velMax.w);
     particles[i] = p;
@@ -365,23 +382,36 @@ fn simulate(@builtin(global_invocation_id) gid: vec3u) {
   }
   let seed = hashU(i * 747796405u + e.counts.z * 362437u + 13u);
   let spawnDir = dir3(unit(seed), unit(seed + 1u));
-  let velDir = dir3(unit(seed + 2u), unit(seed + 3u));
+  var velDir = dir3(unit(seed + 2u), unit(seed + 3u));
   let radius = pow(unit(seed + 4u), 0.3333333) * e.originSpread.w;
-  let pos = e.originSpread.xyz + spawnDir * radius;
+  var pos = e.originSpread.xyz + spawnDir * radius;
+  if (e.spawn.x > 0.5 && e.spawn.x < 1.5) {
+    let offset = (vec3f(unit(seed + 11u), unit(seed + 12u), unit(seed + 13u)) * 2.0 - 1.0) * e.originSpread.w;
+    pos = e.originSpread.xyz + offset;
+  } else if (e.spawn.x > 1.5) {
+    let phi = 6.2831853 * unit(seed + 11u);
+    let radial = sqrt(unit(seed + 12u)) * e.originSpread.w;
+    pos = e.originSpread.xyz + vec3f(cos(phi) * radial, 0.0, sin(phi) * radial);
+    let cosTheta = mix(1.0, cos(e.spawn.y), unit(seed + 13u));
+    let sinTheta = sqrt(max(0.0, 1.0 - cosTheta * cosTheta));
+    velDir = vec3f(cos(phi) * sinTheta, cosTheta, sin(phi) * sinTheta);
+  }
   let vel = e.velocity.xyz + velDir * (e.velocity.w * unit(seed + 5u));
   let lifeNew = mix(e.lifeSize.x, e.lifeSize.y, unit(seed + 6u));
   let sizeMul = 0.65 + 0.7 * unit(seed + 7u);
   p.posLife = vec4f(pos, lifeNew);
   p.velMax = vec4f(vel, lifeNew);
-  p.misc = vec4f(sizeMul, unit(seed + 8u), 0.0, 0.0);
+  let rotation = mix(e.motion.z, e.motion.w, unit(seed + 8u));
+  let spin = e.motion.x * (0.75 + 0.5 * unit(seed + 9u));
+  p.misc = vec4f(sizeMul, rotation, spin, unit(seed + 10u));
   particles[i] = p;
   let outSlot = atomicAdd(&args[1], 1u);
   visible[outSlot] = i;
 }
-`, A = `
-${C}
-${D}
-${O}
+`, tt = `
+${F}
+${L}
+${R}
 
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(1) @binding(0) var<uniform> e: Emitter;
@@ -406,8 +436,11 @@ fn vsParticles(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32)
     vec2f(1.0, 1.0),
     vec2f(-1.0, 1.0),
   );
-  let c = corners[vi];
+  let c0 = corners[vi];
   let p = particles[visible[ii]];
+  let cs = cos(p.misc.y);
+  let sn = sin(p.misc.y);
+  let c = vec2f(c0.x * cs - c0.y * sn, c0.x * sn + c0.y * cs);
   let maxLife = max(p.velMax.w, 0.0001);
   let t = clamp(1.0 - p.posLife.w / maxLife, 0.0, 1.0);
   let half = mix(e.lifeSize.z, e.lifeSize.w, t) * p.misc.x * 0.5;
@@ -427,10 +460,10 @@ fn vsParticles(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32)
 fn fsParticles(in: POut) -> @location(0) vec4f {
   return in.color * textureSample(spriteTex, spriteSamp, in.uv);
 }
-`, j = `
-${C}
-${D}
-${O}
+`, nt = `
+${F}
+${L}
+${R}
 
 const BUCKETS: u32 = 2048u;
 
@@ -548,12 +581,12 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
   }
   visible[i] = sorted[i];
 }
-`, M = 12, N = 48, P = 128, F = 64, I = 2048, L = 256, R = /* @__PURE__ */ new Uint32Array(1), z = new Uint32Array([
+`, z = 48, B = 160, V = 64, H = 2048, rt = 256, it = /* @__PURE__ */ new Uint32Array(1), U = new Uint32Array([
 	6,
 	0,
 	0,
 	0
-]), B = class {
+]), W = class {
 	host;
 	max;
 	live = 0;
@@ -585,6 +618,12 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 	lifeMax = 1.2;
 	sizeStart = .3;
 	sizeEnd = 0;
+	rotationMin = 0;
+	rotationMax = Math.PI * 2;
+	spin = 0;
+	turbulence = 0;
+	shape = "sphere";
+	coneAngle = Math.PI / 6;
 	colorA = [
 		1,
 		1,
@@ -609,7 +648,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 	counterBuffer;
 	uniformBuffer;
 	readBuffer;
-	uniformData = new ArrayBuffer(P);
+	uniformData = new ArrayBuffer(B);
 	uF32 = new Float32Array(this.uniformData);
 	uU32 = new Uint32Array(this.uniformData);
 	simBind;
@@ -626,9 +665,9 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 		this.device = n, this.texture = t.texture ?? e.glowTexture;
 		let r = !!t.sort;
 		this.sort = r;
-		let i = Math.floor(n.limits.maxStorageBufferBindingSize / N), a = n.limits.maxComputeWorkgroupsPerDimension * F, o = Math.floor(t.max ?? 1e4);
+		let i = Math.floor(n.limits.maxStorageBufferBindingSize / z), a = n.limits.maxComputeWorkgroupsPerDimension * V, o = Math.floor(t.max ?? 1e4);
 		this.max = Math.max(1, Math.min(Number.isFinite(o) ? o : 1e4, i, a)), this.particlesBuffer = n.createBuffer({
-			size: this.max * N,
+			size: this.max * z,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
 		}), this.visibleBuffer = n.createBuffer({
 			size: this.max * 4,
@@ -640,7 +679,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			size: 4,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
 		}), this.uniformBuffer = n.createBuffer({
-			size: P,
+			size: B,
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
 		}), this.readBuffer = n.createBuffer({
 			size: 16,
@@ -669,13 +708,13 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 					resource: { buffer: this.visibleBuffer }
 				}
 			]
-		}), this.drawBind = this.createDrawBind(), n.queue.writeBuffer(this.argsBuffer, 0, z);
+		}), this.drawBind = this.createDrawBind(), n.queue.writeBuffer(this.argsBuffer, 0, U);
 		let s = null, c = null, l = null, u = null;
 		r && (s = n.createBuffer({
 			size: this.max * 4,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC
 		}), c = n.createBuffer({
-			size: I * 4,
+			size: H * 4,
 			usage: GPUBufferUsage.STORAGE
 		}), l = n.createBuffer({
 			size: 8,
@@ -725,7 +764,9 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 		return this.disposed || (this.pending = Math.min(this.max, this.pending + Math.max(0, e))), this;
 	}
 	clear() {
-		return this.disposed || (this.device.queue.writeBuffer(this.particlesBuffer, 0, new Float32Array(this.max * M)), this.pending = 0, this.live = 0), this;
+		if (this.disposed) return this;
+		let e = this.device.createCommandEncoder({ label: "vfx-clear" });
+		return e.clearBuffer(this.particlesBuffer), this.device.queue.submit([e.finish()]), this.pending = 0, this.live = 0, this;
 	}
 	prewarm(e) {
 		if (this.disposed || e <= 0) return this;
@@ -747,13 +788,13 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 		let i = this.uF32;
 		i[0] = this.at[0], i[1] = this.at[1], i[2] = this.at[2], i[3] = this.spread, i[4] = this.velocity[0], i[5] = this.velocity[1], i[6] = this.velocity[2], i[7] = this.speed, i[8] = this.gravity[0], i[9] = this.gravity[1], i[10] = this.gravity[2], i[11] = this.drag, i[12] = this.lifeMin, i[13] = this.lifeMax, i[14] = this.sizeStart, i[15] = this.sizeEnd, i[16] = this.colorA[0], i[17] = this.colorA[1], i[18] = this.colorA[2], i[19] = this.colorA[3], i[20] = this.colorB[0], i[21] = this.colorB[1], i[22] = this.colorB[2], i[23] = this.colorB[3], i[24] = t, i[25] = this.intensity, i[26] = this.time, i[27] = 0;
 		let a = this.uU32;
-		a[28] = r, a[29] = this.max, a[30] = this.frame, a[31] = 0;
+		a[28] = r, a[29] = this.max, a[30] = this.frame, a[31] = 0, i[32] = this.spin, i[33] = this.turbulence, i[34] = this.rotationMin, i[35] = this.rotationMax, i[36] = this.shape === "box" ? 1 : this.shape === "cone" ? 2 : 0, i[37] = this.coneAngle;
 		let o = this.device.queue;
-		o.writeBuffer(this.uniformBuffer, 0, this.uniformData), o.writeBuffer(this.counterBuffer, 0, R), o.writeBuffer(this.argsBuffer, 0, z);
+		o.writeBuffer(this.uniformBuffer, 0, this.uniformData), o.writeBuffer(this.counterBuffer, 0, it), o.writeBuffer(this.argsBuffer, 0, U);
 		let s = e.beginComputePass();
-		if (s.setPipeline(this.host.simPipeline), s.setBindGroup(0, this.simBind), s.dispatchWorkgroups(Math.ceil(this.max / F)), this.sortBind) {
-			let e = this.host, t = Math.ceil(this.max / L);
-			s.setBindGroup(0, this.sortBind), s.setPipeline(e.sortClearPipeline), s.dispatchWorkgroups(Math.ceil(I / L)), s.setPipeline(e.sortRangePipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortCountPipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortScanPipeline), s.dispatchWorkgroups(1), s.setPipeline(e.sortScatterPipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortGatherPipeline), s.dispatchWorkgroups(t);
+		if (s.setPipeline(this.host.simPipeline), s.setBindGroup(0, this.simBind), s.dispatchWorkgroups(Math.ceil(this.max / V)), this.sortBind) {
+			let e = this.host, t = Math.ceil(this.max / rt);
+			s.setBindGroup(0, this.sortBind), s.setPipeline(e.sortClearPipeline), s.dispatchWorkgroups(Math.ceil(H / rt)), s.setPipeline(e.sortRangePipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortCountPipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortScanPipeline), s.dispatchWorkgroups(1), s.setPipeline(e.sortScatterPipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortGatherPipeline), s.dispatchWorkgroups(t);
 		}
 		s.end(), n && !this.readBusy && (e.copyBufferToBuffer(this.argsBuffer, 0, this.readBuffer, 0, 16), this.copying = !0);
 	}
@@ -822,9 +863,9 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 				this.lifeMin = Math.min(t, n), this.lifeMax = Math.max(t, n);
 			}
 		}
-		e.size !== void 0 && (typeof e.size == "number" ? this.sizeStart = this.sizeEnd = Math.max(0, e.size) : (this.sizeStart = Math.max(0, e.size[0]), this.sizeEnd = Math.max(0, e.size[1]))), e.color !== void 0 && (this.colorA = S(e.color)), e.colorEnd !== void 0 && (this.colorB = S(e.colorEnd)), e.blend !== void 0 && (this.blend = e.blend === "alpha" ? "alpha" : "add"), e.intensity !== void 0 && (this.intensity = Math.max(0, e.intensity)), e.active !== void 0 && (this.active = !!e.active), e.rate !== void 0 && (this.rate = Math.max(0, e.rate), this.autoRate = !1), this.autoRate && (this.rate = this.max / Math.max(.05, (this.lifeMin + this.lifeMax) * .5));
+		e.size !== void 0 && (typeof e.size == "number" ? this.sizeStart = this.sizeEnd = Math.max(0, e.size) : (this.sizeStart = Math.max(0, e.size[0]), this.sizeEnd = Math.max(0, e.size[1]))), e.color !== void 0 && (this.colorA = P(e.color)), e.colorEnd !== void 0 && (this.colorB = P(e.colorEnd)), e.rotation !== void 0 && (typeof e.rotation == "number" ? this.rotationMin = this.rotationMax = e.rotation : (this.rotationMin = Math.min(e.rotation[0], e.rotation[1]), this.rotationMax = Math.max(e.rotation[0], e.rotation[1]))), e.shape !== void 0 && (this.shape = e.shape), e.coneAngle !== void 0 && (this.coneAngle = Math.max(0, Math.min(Math.PI, e.coneAngle))), e.spin !== void 0 && (this.spin = e.spin), e.turbulence !== void 0 && (this.turbulence = Math.max(0, e.turbulence)), e.blend !== void 0 && (this.blend = e.blend === "alpha" ? "alpha" : "add"), e.intensity !== void 0 && (this.intensity = Math.max(0, e.intensity)), e.active !== void 0 && (this.active = !!e.active), e.rate !== void 0 && (this.rate = Math.max(0, e.rate), this.autoRate = !1), this.autoRate && (this.rate = this.max / Math.max(.05, (this.lifeMin + this.lifeMax) * .5));
 	}
-}, V = 64, H = 512, U = 2048, W = {
+}, at = 64, G = 512, K = 2048, q = {
 	arrayStride: 32,
 	attributes: [
 		{
@@ -843,14 +884,23 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			format: "float32x2"
 		}
 	]
-}, G = class {
+}, ot = class {
 	device;
+	materials;
+	postProcessing;
 	batches = [];
 	white;
 	glowTexture;
 	vfxList = [];
 	drawCalls = 0;
+	cpuMs = 0;
 	gpuMs = 0;
+	gpuCullMs = 0;
+	gpuShadowMs = 0;
+	gpuMainMs = 0;
+	activeBatchCount = 0;
+	submittedInstances = 0;
+	gpuTimingSupported;
 	lightDir = [
 		.45,
 		1,
@@ -881,8 +931,9 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 	queryResolve = null;
 	queryRead = null;
 	queryBusy = !1;
+	gpuSampleCount = 0;
 	cameraBuffer;
-	cameraData = new Float32Array(H / 4);
+	cameraData = new Float32Array(G / 4);
 	cameraCullBind;
 	cameraRenderBind;
 	cameraShadowBind;
@@ -895,6 +946,8 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 	shadowTexture;
 	shadowView;
 	depthTexture = null;
+	sceneColorTexture = null;
+	sceneColorView = null;
 	depthView = null;
 	width = 0;
 	height = 0;
@@ -902,12 +955,14 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 	meshIds = /* @__PURE__ */ new WeakMap();
 	nextMeshId = 1;
 	nextTextureId = 1;
+	materialIds = /* @__PURE__ */ new WeakMap();
+	nextMaterialId = 1;
 	argsReset = /* @__PURE__ */ new Uint32Array(5);
 	paramsScratch = /* @__PURE__ */ new ArrayBuffer(16);
 	paramsU32 = new Uint32Array(this.paramsScratch);
 	paramsF32 = new Float32Array(this.paramsScratch);
 	constructor(e) {
-		this.gpu = e, this.device = e.device, this.queue = e.device.queue;
+		this.gpu = e, this.device = e.device, this.gpuTimingSupported = e.timestamps, this.materials = new c(this.device, e.format), this.postProcessing = new u(this.device, e.format), this.queue = e.device.queue;
 		let t = e.device, n = t.createTexture({
 			size: [
 				1,
@@ -967,8 +1022,8 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			addressModeV: "clamp-to-edge"
 		}), this.shadowTexture = t.createTexture({
 			size: [
-				U,
-				U,
+				K,
+				K,
 				1
 			],
 			format: "depth32float",
@@ -978,11 +1033,11 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			magFilter: "nearest",
 			minFilter: "nearest"
 		}), this.cameraBuffer = t.createBuffer({
-			size: H,
+			size: G,
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
 		});
 		let a = t.createShaderModule({
-			code: T,
+			code: ue,
 			label: "cull"
 		});
 		this.cullPipeline = t.createComputePipeline({
@@ -994,7 +1049,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			}
 		});
 		let o = t.createShaderModule({
-			code: E,
+			code: de,
 			label: "main"
 		});
 		this.mainPipeline = t.createRenderPipeline({
@@ -1003,7 +1058,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			vertex: {
 				module: o,
 				entryPoint: "vs",
-				buffers: [W]
+				buffers: [q]
 			},
 			fragment: {
 				module: o,
@@ -1025,7 +1080,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			vertex: {
 				module: o,
 				entryPoint: "vsShadow",
-				buffers: [W]
+				buffers: [q]
 			},
 			primitive: {
 				topology: "triangle-list",
@@ -1040,7 +1095,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			}
 		}), this.cullLayout1 = this.cullPipeline.getBindGroupLayout(1), this.renderLayout1 = this.mainPipeline.getBindGroupLayout(1), this.shadowLayout1 = this.shadowPipeline.getBindGroupLayout(1);
 		let s = t.createShaderModule({
-			code: k,
+			code: et,
 			label: "vfx-sim"
 		});
 		this.vfxSimPipeline = t.createComputePipeline({
@@ -1051,14 +1106,14 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 				entryPoint: "simulate"
 			}
 		});
-		let c = this.vfxSimPipeline.getBindGroupLayout(0), l = t.createBindGroupLayout({
+		let l = this.vfxSimPipeline.getBindGroupLayout(0), d = t.createBindGroupLayout({
 			label: "vfx-camera",
 			entries: [{
 				binding: 0,
 				visibility: GPUShaderStage.VERTEX,
 				buffer: { type: "uniform" }
 			}]
-		}), u = t.createBindGroupLayout({
+		}), f = t.createBindGroupLayout({
 			label: "vfx-emitter",
 			entries: [
 				{
@@ -1087,27 +1142,27 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 					sampler: { type: "filtering" }
 				}
 			]
-		}), d = t.createBindGroup({
-			layout: l,
+		}), p = t.createBindGroup({
+			layout: d,
 			entries: [{
 				binding: 0,
 				resource: { buffer: this.cameraBuffer }
 			}]
-		}), f = t.createShaderModule({
-			code: A,
+		}), m = t.createShaderModule({
+			code: tt,
 			label: "vfx-draw"
-		}), p = t.createPipelineLayout({
+		}), h = t.createPipelineLayout({
 			label: "vfx",
-			bindGroupLayouts: [l, u]
-		}), m = (n) => t.createRenderPipeline({
-			layout: p,
+			bindGroupLayouts: [d, f]
+		}), g = (n) => t.createRenderPipeline({
+			layout: h,
 			label: "vfx",
 			vertex: {
-				module: f,
+				module: m,
 				entryPoint: "vsParticles"
 			},
 			fragment: {
-				module: f,
+				module: m,
 				entryPoint: "fsParticles",
 				targets: [{
 					format: e.format,
@@ -1125,7 +1180,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			}
 		});
 		this.vfxPipelines = {
-			add: m({
+			add: g({
 				color: {
 					srcFactor: "one",
 					dstFactor: "one",
@@ -1137,7 +1192,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 					operation: "add"
 				}
 			}),
-			alpha: m({
+			alpha: g({
 				color: {
 					srcFactor: "one",
 					dstFactor: "one-minus-src-alpha",
@@ -1150,10 +1205,10 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 				}
 			})
 		};
-		let h = t.createShaderModule({
-			code: j,
+		let _ = t.createShaderModule({
+			code: nt,
 			label: "vfx-sort"
-		}), g = t.createBindGroupLayout({
+		}), v = t.createBindGroupLayout({
 			label: "vfx-sort",
 			entries: [
 				{
@@ -1197,46 +1252,46 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 					buffer: { type: "storage" }
 				}
 			]
-		}), _ = t.createPipelineLayout({
+		}), y = t.createPipelineLayout({
 			label: "vfx-sort",
-			bindGroupLayouts: [g]
-		}), v = (e) => t.createComputePipeline({
-			layout: _,
+			bindGroupLayouts: [v]
+		}), b = (e) => t.createComputePipeline({
+			layout: y,
 			label: `vfx-${e}`,
 			compute: {
-				module: h,
+				module: _,
 				entryPoint: e
 			}
 		});
 		this.vfxHost = {
 			device: t,
-			simLayout: c,
-			emitterLayout: u,
-			cameraBind: d,
+			simLayout: l,
+			emitterLayout: f,
+			cameraBind: p,
 			cameraBuffer: this.cameraBuffer,
 			glowTexture: this.glowTexture,
 			vfxSampler: this.vfxSampler,
 			simPipeline: this.vfxSimPipeline,
 			pipelines: this.vfxPipelines,
-			sortLayout: g,
-			sortClearPipeline: v("sortClear"),
-			sortRangePipeline: v("sortRange"),
-			sortCountPipeline: v("sortCount"),
-			sortScanPipeline: v("sortScan"),
-			sortScatterPipeline: v("sortScatter"),
-			sortGatherPipeline: v("sortGather"),
+			sortLayout: v,
+			sortClearPipeline: b("sortClear"),
+			sortRangePipeline: b("sortRange"),
+			sortCountPipeline: b("sortCount"),
+			sortScanPipeline: b("sortScan"),
+			sortScatterPipeline: b("sortScatter"),
+			sortGatherPipeline: b("sortGather"),
 			remove: (e) => {
 				let t = this.vfxList.indexOf(e);
 				t >= 0 && this.vfxList.splice(t, 1);
 			}
 		}, e.timestamps && (this.querySet = t.createQuerySet({
 			type: "timestamp",
-			count: 2
+			count: 6
 		}), this.queryResolve = t.createBuffer({
 			size: 256,
 			usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC
 		}), this.queryRead = t.createBuffer({
-			size: 16,
+			size: 48,
 			usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST
 		})), this.cameraCullBind = t.createBindGroup({
 			layout: this.cullPipeline.getBindGroupLayout(0),
@@ -1268,13 +1323,33 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			}]
 		});
 	}
+	createMaterial(e) {
+		return this.materials.create(e);
+	}
+	createMeshMaterial(e) {
+		return this.materials.createMeshMaterial(e, this.mainPipeline.getBindGroupLayout(0), this.renderLayout1, [q]);
+	}
+	async configurePostProcessing(e = {}) {
+		await this.postProcessing.configure(e), this.sceneColorTexture?.destroy(), this.sceneColorTexture = null, this.sceneColorView = null, this.postProcessing.enabled && this.createSceneColorTarget();
+	}
+	createSceneColorTarget() {
+		this.sceneColorTexture?.destroy(), this.sceneColorTexture = this.device.createTexture({
+			size: [
+				Math.max(1, this.width),
+				Math.max(1, this.height),
+				1
+			],
+			format: this.gpu.format,
+			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
+		}), this.sceneColorView = this.sceneColorTexture.createView();
+	}
 	setLight(e) {
 		if (e.direction && (this.lightDir = [
 			e.direction[0],
 			e.direction[1],
 			e.direction[2]
 		]), e.color !== void 0) {
-			let t = S(e.color);
+			let t = P(e.color);
 			this.lightColor = [
 				t[0],
 				t[1],
@@ -1282,7 +1357,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			];
 		}
 		if (e.intensity !== void 0 && (this.lightIntensity = e.intensity), e.ambient !== void 0) {
-			let t = S(e.ambient);
+			let t = P(e.ambient);
 			this.ambient = [
 				t[0],
 				t[1],
@@ -1299,8 +1374,8 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 				1
 			],
 			format: "depth24plus",
-			usage: GPUTextureUsage.RENDER_ATTACHMENT
-		}), this.depthView = this.depthTexture.createView());
+			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
+		}), this.depthView = this.depthTexture.createView(), this.postProcessing.enabled && this.createSceneColorTarget());
 	}
 	createTexture(e) {
 		let t = e.width, n = e.height, r = this.device.createTexture({
@@ -1323,31 +1398,34 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 		let n = await createImageBitmap(await t.blob(), { imageOrientation: "flipY" }), r = this.createTexture(n);
 		return n.close(), r;
 	}
-	batchFor(e, n) {
-		let r = n ?? this.white, i = this.meshIds.get(e);
-		i === void 0 && (i = this.nextMeshId++, this.meshIds.set(e, i));
-		let a = `${i}:${r.id}`, o = this.batchMap.get(a);
-		if (o) return o;
-		let s = t(e), c = this.device.createBuffer({
-			size: s.vertices.byteLength,
+	batchFor(e, n, r) {
+		let i = n ?? this.white, a = 0;
+		r && (a = this.materialIds.get(r) ?? 0) === 0 && (a = this.nextMaterialId++, this.materialIds.set(r, a));
+		let o = this.meshIds.get(e);
+		o === void 0 && (o = this.nextMeshId++, this.meshIds.set(e, o));
+		let s = `${o}:${i.id}:${a}`, c = this.batchMap.get(s);
+		if (c) return c;
+		let l = t(e), u = this.device.createBuffer({
+			size: l.vertices.byteLength,
 			usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
 		});
-		this.queue.writeBuffer(c, 0, s.vertices);
-		let l = this.device.createBuffer({
-			size: s.indices.byteLength,
+		this.queue.writeBuffer(u, 0, l.vertices);
+		let d = this.device.createBuffer({
+			size: l.indices.byteLength,
 			usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST
 		});
-		this.queue.writeBuffer(l, 0, s.indices);
-		let u = {
+		this.queue.writeBuffer(d, 0, l.indices);
+		let f = {
 			idx: this.batches.length,
-			key: a,
+			key: s,
 			mesh: e,
-			texture: r,
-			radius: s.radius,
+			texture: i,
+			material: r ?? null,
+			radius: l.radius,
 			entities: [],
-			vertexBuffer: c,
-			indexBuffer: l,
-			indexCount: s.indices.length,
+			vertexBuffer: u,
+			indexBuffer: d,
+			indexCount: l.indices.length,
 			capacity: 0,
 			data: /* @__PURE__ */ new Float32Array(),
 			instanceBuffer: null,
@@ -1359,7 +1437,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			shadowBind: null,
 			activeCount: 0
 		};
-		return this.batchMap.set(a, u), this.batches.push(u), u;
+		return this.batchMap.set(s, f), this.batches.push(f), f;
 	}
 	reserveBatch(e, t) {
 		if (t <= e.capacity) return;
@@ -1368,7 +1446,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 		e.capacity = n, e.data = new Float32Array(n * 16), e.instanceBuffer?.destroy(), e.visibleBuffer?.destroy(), e.argsBuffer?.destroy(), e.paramsBuffer?.destroy();
 		let r = this.device;
 		e.instanceBuffer = r.createBuffer({
-			size: n * V,
+			size: n * at,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
 		}), e.visibleBuffer = r.createBuffer({
 			size: n * 4,
@@ -1434,11 +1512,11 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 		e.activeCount = t, t <= 0 || !e.instanceBuffer || !e.paramsBuffer || (this.queue.writeBuffer(e.instanceBuffer, 0, e.data.subarray(0, t * 16)), this.paramsU32[0] = t, this.paramsF32[1] = e.radius, this.paramsU32[2] = 0, this.paramsU32[3] = 0, this.queue.writeBuffer(e.paramsBuffer, 0, this.paramsU32));
 	}
 	writeCamera(e, t, n, r, i) {
-		let a = Math.max(1, this.width) / Math.max(1, this.height), o = y(e, t), s = b(_(n, a, r, i), o), c = this.cameraData;
+		let a = Math.max(1, this.width) / Math.max(1, this.height), o = j(e, t), s = M(k(n, a, r, i), o), c = this.cameraData;
 		c.set(s, 0);
 		let l = this.lightDir[0], u = this.lightDir[1], d = this.lightDir[2], f = Math.hypot(l, u, d) || 1;
 		l /= f, u /= f, d /= f;
-		let p = this.shadowExtent, m = p * 2, h = y([
+		let p = this.shadowExtent, m = p * 2, h = j([
 			t[0] + l * m,
 			t[1] + u * m,
 			t[2] + d * m
@@ -1450,42 +1528,55 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			0,
 			1,
 			0
-		]), g = v(-p, p, -p, p, .1, m * 2);
-		c.set(b(g, h), 16), x(s, c.subarray(32, 56)), c[56] = e[0], c[57] = e[1], c[58] = e[2], c[59] = 1, c[60] = l, c[61] = u, c[62] = d, c[63] = 0, c[64] = this.lightColor[0], c[65] = this.lightColor[1], c[66] = this.lightColor[2], c[67] = this.lightIntensity, c[68] = this.ambient[0], c[69] = this.ambient[1], c[70] = this.ambient[2], c[71] = 0, c[72] = +!!this.shadows, c[73] = 0, c[74] = 0, c[75] = 0, c[76] = o[0], c[77] = o[4], c[78] = o[8], c[79] = 0, c[80] = o[1], c[81] = o[5], c[82] = o[9], c[83] = 0, c[84] = -o[2], c[85] = -o[6], c[86] = -o[10], c[87] = 0, this.queue.writeBuffer(this.cameraBuffer, 0, c);
+		]), g = A(-p, p, -p, p, .1, m * 2);
+		c.set(M(g, h), 16), N(s, c.subarray(32, 56)), c[56] = e[0], c[57] = e[1], c[58] = e[2], c[59] = 1, c[60] = l, c[61] = u, c[62] = d, c[63] = 0, c[64] = this.lightColor[0], c[65] = this.lightColor[1], c[66] = this.lightColor[2], c[67] = this.lightIntensity, c[68] = this.ambient[0], c[69] = this.ambient[1], c[70] = this.ambient[2], c[71] = 0, c[72] = +!!this.shadows, c[73] = 0, c[74] = 0, c[75] = 0, c[76] = o[0], c[77] = o[4], c[78] = o[8], c[79] = 0, c[80] = o[1], c[81] = o[5], c[82] = o[9], c[83] = 0, c[84] = -o[2], c[85] = -o[6], c[86] = -o[10], c[87] = 0, this.queue.writeBuffer(this.cameraBuffer, 0, c);
 	}
 	createVfx(e = {}) {
-		let t = new B(this.vfxHost, e);
+		let t = new W(this.vfxHost, e);
 		return this.vfxList.push(t), t;
 	}
-	render(e, t = 1 / 60) {
+	get depthTextureResource() {
+		return this.depthTexture;
+	}
+	render(e, t = 1 / 60, n) {
 		if (!this.depthView) return 0;
-		let n = [];
-		for (let e of this.batches) e.activeCount > 0 && e.cullBind && e.renderBind && e.shadowBind && n.push(e);
-		let r = this.device.createCommandEncoder();
-		for (let e of this.vfxList) e.simulate(r, t);
-		if (n.length > 0) {
-			for (let e of n) this.argsReset[0] = e.indexCount, this.queue.writeBuffer(e.argsBuffer, 0, this.argsReset);
-			let e = r.beginComputePass();
+		let r = performance.now(), i = [];
+		for (let e of this.batches) e.activeCount > 0 && e.cullBind && e.renderBind && e.shadowBind && i.push(e);
+		this.activeBatchCount = i.length, this.submittedInstances = i.reduce((e, t) => e + t.activeCount, 0);
+		let a = this.querySet !== null && !this.queryBusy, o = a && i.length > 0, s = o && this.shadows, c = this.device.createCommandEncoder();
+		for (let e of this.vfxList) e.simulate(c, t);
+		if (i.length > 0) {
+			for (let e of i) this.argsReset[0] = e.indexCount, this.queue.writeBuffer(e.argsBuffer, 0, this.argsReset);
+			let e = c.beginComputePass(o ? { timestampWrites: {
+				querySet: this.querySet,
+				beginningOfPassWriteIndex: 0,
+				endOfPassWriteIndex: 1
+			} } : void 0);
 			e.setPipeline(this.cullPipeline), e.setBindGroup(0, this.cameraCullBind);
-			for (let t of n) e.setBindGroup(1, t.cullBind), e.dispatchWorkgroups(Math.ceil(t.activeCount / 64));
+			for (let t of i) e.setBindGroup(1, t.cullBind), e.dispatchWorkgroups(Math.ceil(t.activeCount / 64));
 			if (e.end(), this.shadows) {
-				let e = r.beginRenderPass({
+				let e = c.beginRenderPass({
 					colorAttachments: [],
 					depthStencilAttachment: {
 						view: this.shadowView,
 						depthClearValue: 1,
 						depthLoadOp: "clear",
 						depthStoreOp: "store"
-					}
+					},
+					...s ? { timestampWrites: {
+						querySet: this.querySet,
+						beginningOfPassWriteIndex: 2,
+						endOfPassWriteIndex: 3
+					} } : {}
 				});
 				e.setPipeline(this.shadowPipeline), e.setBindGroup(0, this.cameraShadowBind);
-				for (let t of n) e.setBindGroup(1, t.shadowBind), e.setVertexBuffer(0, t.vertexBuffer), e.setIndexBuffer(t.indexBuffer, "uint32"), e.drawIndexedIndirect(t.argsBuffer, 0);
+				for (let t of i) e.setBindGroup(1, t.shadowBind), e.setVertexBuffer(0, t.vertexBuffer), e.setIndexBuffer(t.indexBuffer, "uint32"), e.drawIndexedIndirect(t.argsBuffer, 0);
 				e.end();
 			}
 		}
-		let i = this.gpu.context.getCurrentTexture().createView(), a = this.querySet !== null && !this.queryBusy, o = r.beginRenderPass({
+		let l = n ?? this.gpu.context.getCurrentTexture().createView(), u = this.postProcessing.enabled ? this.sceneColorView : l, d = c.beginRenderPass({
 			colorAttachments: [{
-				view: i,
+				view: u,
 				clearValue: {
 					r: e[0],
 					g: e[1],
@@ -1503,40 +1594,40 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			},
 			...a ? { timestampWrites: {
 				querySet: this.querySet,
-				beginningOfPassWriteIndex: 0,
-				endOfPassWriteIndex: 1
+				beginningOfPassWriteIndex: 4,
+				endOfPassWriteIndex: 5
 			} } : {}
-		}), s = 0;
-		if (n.length > 0) {
-			o.setPipeline(this.mainPipeline), o.setBindGroup(0, this.cameraRenderBind);
-			for (let e of n) o.setBindGroup(1, e.renderBind), o.setVertexBuffer(0, e.vertexBuffer), o.setIndexBuffer(e.indexBuffer, "uint32"), o.drawIndexedIndirect(e.argsBuffer, 0), s++;
+		}), f = 0;
+		if (i.length > 0) {
+			let e;
+			for (let t of i) t.material ? (e !== t.material && (t.material.bindMeshState(d, this.cameraRenderBind), e = t.material), t.material.bindMeshBatch(d, t.renderBind)) : (e !== null && (d.setPipeline(this.mainPipeline), d.setBindGroup(0, this.cameraRenderBind), e = null), d.setBindGroup(1, t.renderBind)), d.setVertexBuffer(0, t.vertexBuffer), d.setIndexBuffer(t.indexBuffer, "uint32"), d.drawIndexedIndirect(t.argsBuffer, 0), f++;
 		}
-		for (let e of this.vfxList) e.draw(o) && s++;
-		o.end(), a && (r.resolveQuerySet(this.querySet, 0, 2, this.queryResolve, 0), r.copyBufferToBuffer(this.queryResolve, 0, this.queryRead, 0, 16)), this.queue.submit([r.finish()]);
+		for (let e of this.vfxList) e.draw(d) && f++;
+		d.end(), this.postProcessing.enabled && this.postProcessing.encode(c, this.sceneColorView, l), a && (c.resolveQuerySet(this.querySet, 0, 6, this.queryResolve, 0), c.copyBufferToBuffer(this.queryResolve, 0, this.queryRead, 0, 48)), this.queue.submit([c.finish()]);
 		for (let e of this.vfxList) e.afterSubmit();
 		if (a) {
 			this.queryBusy = !0;
 			let e = this.queryRead;
 			e.mapAsync(GPUMapMode.READ).then(() => {
-				let t = new BigUint64Array(e.getMappedRange()), n = Number(t[1] - t[0]) / 1e6;
-				n >= 0 && n < 1e3 && (this.gpuMs = n), e.unmap(), this.queryBusy = !1;
+				let t = new BigUint64Array(e.getMappedRange()), n = (e, n) => t[n] >= t[e] ? Number(t[n] - t[e]) / 1e6 : 0;
+				this.gpuCullMs = o ? n(0, 1) : 0, this.gpuShadowMs = s ? n(2, 3) : 0, this.gpuMainMs = n(4, 5), this.gpuMs = this.gpuCullMs + this.gpuShadowMs + this.gpuMainMs, this.gpuSampleCount++, e.unmap(), this.queryBusy = !1;
 			}).catch(() => {
 				this.queryBusy = !1;
 			});
 		}
-		return this.drawCalls = s, s;
+		return this.drawCalls = f, this.cpuMs = performance.now() - r, f;
 	}
 	destroy() {
 		for (let e of [...this.vfxList]) e.dispose();
 		for (let e of this.batches) e.vertexBuffer.destroy(), e.indexBuffer.destroy(), e.instanceBuffer?.destroy(), e.visibleBuffer?.destroy(), e.argsBuffer?.destroy(), e.paramsBuffer?.destroy();
-		this.batches.length = 0, this.batchMap.clear(), this.depthTexture?.destroy(), this.shadowTexture.destroy(), this.cameraBuffer.destroy(), this.white.gpu.destroy(), this.glowTexture.gpu.destroy(), this.querySet?.destroy(), this.queryResolve?.destroy(), this.queryRead?.destroy();
+		this.batches.length = 0, this.batchMap.clear(), this.depthTexture?.destroy(), this.sceneColorTexture?.destroy(), this.postProcessing.destroy(), this.shadowTexture.destroy(), this.cameraBuffer.destroy(), this.white.gpu.destroy(), this.glowTexture.gpu.destroy(), this.querySet?.destroy(), this.queryResolve?.destroy(), this.queryRead?.destroy();
 	}
-}, K = 256;
-function q(e, t, n) {
+}, st = 256;
+function J(e, t, n) {
 	let r = n(t);
 	return r.set(e.subarray(0, Math.min(e.length, t))), r;
 }
-var J = class {
+var Y = class {
 	renderer;
 	dirty = !0;
 	cap = 0;
@@ -1569,7 +1660,7 @@ var J = class {
 	ws = /* @__PURE__ */ new Float32Array();
 	state = /* @__PURE__ */ new Uint8Array();
 	constructor(e) {
-		this.renderer = e, this.setCapacity(K);
+		this.renderer = e, this.setCapacity(st);
 	}
 	get count() {
 		return this.live;
@@ -1580,20 +1671,31 @@ var J = class {
 	spawn(e, t = {}) {
 		let n, r, i, a;
 		if (this.free.length > 0 ? n = this.free.pop() : (n = this.next++) >= this.cap && this.setCapacity(this.cap * 2), this.resetEntity(n), this.alive[n] = 1, this.live++, e && ("mesh" in e ? (r = e.mesh, i = e.color, a = e.texture) : r = e), a === void 0 && t.texture !== void 0 && (a = t.texture), r) {
-			let e = this.renderer.batchFor(r, a);
+			let e = this.renderer.batchFor(r, a, t.material ?? void 0);
 			this.batchId[n] = e.idx, this.slot[n] = e.entities.length, e.entities.push(n);
 		}
 		return this.applyOptions(n, t, i), this.dirty = !0, n;
 	}
 	set(e, t) {
-		this.alive[e] && (this.applyOptions(e, t, void 0), this.dirty = !0);
+		if (this.alive[e]) {
+			if (t.material !== void 0 && this.batchId[e] >= 0) {
+				let n = this.renderer.batches[this.batchId[e]], r = t.material ?? void 0;
+				if (n.material !== (r ?? null)) {
+					let t = this.slot[e], i = n.entities.pop();
+					i !== e && (n.entities[t] = i, this.slot[i] = t);
+					let a = this.renderer.batchFor(n.mesh, n.texture, r);
+					this.batchId[e] = a.idx, this.slot[e] = a.entities.length, a.entities.push(e);
+				}
+			}
+			this.applyOptions(e, t, void 0), this.dirty = !0;
+		}
 	}
 	move(e, t, n, r) {
 		this.alive[e] && (this.px[e] += t, this.py[e] += n, this.pz[e] += r, this.dirty = !0);
 	}
 	turn(e, t, n = 0, r = 0) {
 		if (!this.alive[e]) return;
-		let i = p(m(n, t, r), [
+		let i = D(O(n, t, r), [
 			this.qx[e],
 			this.qy[e],
 			this.qz[e],
@@ -1643,7 +1745,7 @@ var J = class {
 				let i = t[e];
 				if (!this.alive[i] || !this.visible[i]) continue;
 				let a = r * 16;
-				g(n, a, this.wx[i], this.wy[i], this.wz[i], this.wq[i * 4], this.wq[i * 4 + 1], this.wq[i * 4 + 2], this.wq[i * 4 + 3], this.ws[i * 3], this.ws[i * 3 + 1], this.ws[i * 3 + 2]), n[a + 12] = this.cr[i], n[a + 13] = this.cg[i], n[a + 14] = this.cb[i], n[a + 15] = this.ca[i], r++;
+				le(n, a, this.wx[i], this.wy[i], this.wz[i], this.wq[i * 4], this.wq[i * 4 + 1], this.wq[i * 4 + 2], this.wq[i * 4 + 3], this.ws[i * 3], this.ws[i * 3 + 1], this.ws[i * 3 + 2]), n[a + 12] = this.cr[i], n[a + 13] = this.cg[i], n[a + 14] = this.cb[i], n[a + 15] = this.ca[i], r++;
 			}
 			this.renderer.uploadBatch(e, r);
 		}
@@ -1665,15 +1767,15 @@ var J = class {
 				this.wq[f * 4 + 1],
 				this.wq[f * 4 + 2],
 				this.wq[f * 4 + 3]
-			], t = this.ws[f * 3], m = this.ws[f * 3 + 1], g = this.ws[f * 3 + 2], _ = h(e, n * t, r * m, i * g);
-			n = this.wx[f] + _[0], r = this.wy[f] + _[1], i = this.wz[f] + _[2];
-			let v = p(e, [
+			], t = this.ws[f * 3], p = this.ws[f * 3 + 1], m = this.ws[f * 3 + 2], h = ce(e, n * t, r * p, i * m);
+			n = this.wx[f] + h[0], r = this.wy[f] + h[1], i = this.wz[f] + h[2];
+			let g = D(e, [
 				a,
 				o,
 				s,
 				c
 			]);
-			a = v[0], o = v[1], s = v[2], c = v[3], l *= t, u *= m, d *= g;
+			a = g[0], o = g[1], s = g[2], c = g[3], l *= t, u *= p, d *= m;
 		}
 		this.wx[e] = n, this.wy[e] = r, this.wz[e] = i, this.wq[e * 4] = a, this.wq[e * 4 + 1] = o, this.wq[e * 4 + 2] = s, this.wq[e * 4 + 3] = c, this.ws[e * 3] = l, this.ws[e * 3 + 1] = u, this.ws[e * 3 + 2] = d, this.state[e] = 2;
 	}
@@ -1688,13 +1790,13 @@ var J = class {
 	}
 	applyOptions(e, t, n) {
 		if (t.at && (this.px[e] = t.at[0], this.py[e] = t.at[1], this.pz[e] = t.at[2]), t.rot) {
-			let n = m(t.rot[0], t.rot[1], t.rot[2]);
+			let n = O(t.rot[0], t.rot[1], t.rot[2]);
 			this.qx[e] = n[0], this.qy[e] = n[1], this.qz[e] = n[2], this.qw[e] = n[3];
 		}
 		t.scale !== void 0 && (typeof t.scale == "number" ? this.sx[e] = this.sy[e] = this.sz[e] = t.scale : (this.sx[e] = t.scale[0], this.sy[e] = t.scale[1], this.sz[e] = t.scale[2]));
 		let r = t.color ?? n;
 		if (r !== void 0) {
-			let t = S(r);
+			let t = P(r);
 			this.cr[e] = t[0], this.cg[e] = t[1], this.cb[e] = t[2], this.ca[e] = t[3];
 		}
 		if (t.visible !== void 0 && (this.visible[e] = +!!t.visible), t.parent !== void 0) {
@@ -1706,9 +1808,9 @@ var J = class {
 		this.px[e] = 0, this.py[e] = 0, this.pz[e] = 0, this.qx[e] = 0, this.qy[e] = 0, this.qz[e] = 0, this.qw[e] = 1, this.sx[e] = 1, this.sy[e] = 1, this.sz[e] = 1, this.cr[e] = 1, this.cg[e] = 1, this.cb[e] = 1, this.ca[e] = 1, this.parent[e] = -1, this.visible[e] = 1, this.alive[e] = 0, this.batchId[e] = -1, this.slot[e] = -1;
 	}
 	setCapacity(e) {
-		this.cap = e, this.px = q(this.px, e, (e) => new Float32Array(e)), this.py = q(this.py, e, (e) => new Float32Array(e)), this.pz = q(this.pz, e, (e) => new Float32Array(e)), this.qx = q(this.qx, e, (e) => new Float32Array(e)), this.qy = q(this.qy, e, (e) => new Float32Array(e)), this.qz = q(this.qz, e, (e) => new Float32Array(e)), this.qw = q(this.qw, e, (e) => new Float32Array(e)), this.sx = q(this.sx, e, (e) => new Float32Array(e)), this.sy = q(this.sy, e, (e) => new Float32Array(e)), this.sz = q(this.sz, e, (e) => new Float32Array(e)), this.cr = q(this.cr, e, (e) => new Float32Array(e)), this.cg = q(this.cg, e, (e) => new Float32Array(e)), this.cb = q(this.cb, e, (e) => new Float32Array(e)), this.ca = q(this.ca, e, (e) => new Float32Array(e)), this.parent = q(this.parent, e, (e) => new Int32Array(e)), this.visible = q(this.visible, e, (e) => new Uint8Array(e)), this.alive = q(this.alive, e, (e) => new Uint8Array(e)), this.batchId = q(this.batchId, e, (e) => new Int32Array(e)), this.slot = q(this.slot, e, (e) => new Int32Array(e)), this.wx = q(this.wx, e, (e) => new Float32Array(e)), this.wy = q(this.wy, e, (e) => new Float32Array(e)), this.wz = q(this.wz, e, (e) => new Float32Array(e)), this.wq = q(this.wq, e * 4, (e) => new Float32Array(e)), this.ws = q(this.ws, e * 3, (e) => new Float32Array(e)), this.state = q(this.state, e, (e) => new Uint8Array(e));
+		this.cap = e, this.px = J(this.px, e, (e) => new Float32Array(e)), this.py = J(this.py, e, (e) => new Float32Array(e)), this.pz = J(this.pz, e, (e) => new Float32Array(e)), this.qx = J(this.qx, e, (e) => new Float32Array(e)), this.qy = J(this.qy, e, (e) => new Float32Array(e)), this.qz = J(this.qz, e, (e) => new Float32Array(e)), this.qw = J(this.qw, e, (e) => new Float32Array(e)), this.sx = J(this.sx, e, (e) => new Float32Array(e)), this.sy = J(this.sy, e, (e) => new Float32Array(e)), this.sz = J(this.sz, e, (e) => new Float32Array(e)), this.cr = J(this.cr, e, (e) => new Float32Array(e)), this.cg = J(this.cg, e, (e) => new Float32Array(e)), this.cb = J(this.cb, e, (e) => new Float32Array(e)), this.ca = J(this.ca, e, (e) => new Float32Array(e)), this.parent = J(this.parent, e, (e) => new Int32Array(e)), this.visible = J(this.visible, e, (e) => new Uint8Array(e)), this.alive = J(this.alive, e, (e) => new Uint8Array(e)), this.batchId = J(this.batchId, e, (e) => new Int32Array(e)), this.slot = J(this.slot, e, (e) => new Int32Array(e)), this.wx = J(this.wx, e, (e) => new Float32Array(e)), this.wy = J(this.wy, e, (e) => new Float32Array(e)), this.wz = J(this.wz, e, (e) => new Float32Array(e)), this.wq = J(this.wq, e * 4, (e) => new Float32Array(e)), this.ws = J(this.ws, e * 3, (e) => new Float32Array(e)), this.state = J(this.state, e, (e) => new Uint8Array(e));
 	}
-}, Y = class {
+}, X = class {
 	world;
 	rig;
 	constructor(e) {
@@ -1812,11 +1914,11 @@ var J = class {
 			]
 		};
 	}
-}, X = .15, Z = 56;
-function Q(e) {
-	return Math.abs(e) < X ? 0 : (e - Math.sign(e) * X) / .85;
+}, Z = .15, Q = 56;
+function $(e) {
+	return Math.abs(e) < Z ? 0 : (e - Math.sign(e) * Z) / .85;
 }
-var ee = class {
+var ct = class {
 	move = {
 		x: 0,
 		y: 0
@@ -1892,7 +1994,7 @@ var ee = class {
 			t.pointerType === "touch" ? r < e.getBoundingClientRect().width * .45 ? (this.touchJoyId = t.pointerId, this.joyOx = r, this.joyOy = i) : (this.touchLookId = t.pointerId, this.lookX = r, this.lookY = i) : (this.mouseDown = !0, this.pointer.down = !0, this.pointer.pressed = !0);
 		}), t(e, "pointermove", (e) => {
 			let [t, r] = n(e);
-			this.pointer.x = t, this.pointer.y = r, e.pointerType === "touch" ? e.pointerId === this.touchJoyId ? (this.joy.x = f((t - this.joyOx) / Z, -1, 1), this.joy.y = f(-(r - this.joyOy) / Z, -1, 1)) : e.pointerId === this.touchLookId && (this.lookAccum.x += (t - this.lookX) * 1.4, this.lookAccum.y += (r - this.lookY) * 1.4, this.lookX = t, this.lookY = r) : this.mouseDown && (this.lookAccum.x += e.movementX, this.lookAccum.y += e.movementY);
+			this.pointer.x = t, this.pointer.y = r, e.pointerType === "touch" ? e.pointerId === this.touchJoyId ? (this.joy.x = E((t - this.joyOx) / Q, -1, 1), this.joy.y = E(-(r - this.joyOy) / Q, -1, 1)) : e.pointerId === this.touchLookId && (this.lookAccum.x += (t - this.lookX) * 1.4, this.lookAccum.y += (r - this.lookY) * 1.4, this.lookX = t, this.lookY = r) : this.mouseDown && (this.lookAccum.x += e.movementX, this.lookAccum.y += e.movementY);
 		});
 		let r = (e) => {
 			e.pointerType === "touch" ? e.pointerId === this.touchJoyId ? (this.touchJoyId = -1, this.joy.x = 0, this.joy.y = 0) : e.pointerId === this.touchLookId && (this.touchLookId = -1) : (this.mouseDown = !1, this.pointer.down = !1);
@@ -1912,9 +2014,9 @@ var ee = class {
 	}
 	update(e) {
 		let t = typeof navigator < "u" && navigator.getGamepads ? navigator.getGamepads() : [], n = t ? Array.from(t).find((e) => e && e.connected) : void 0;
-		n ? (this.gamepad.connected = !0, this.gamepad.x = Q(n.axes[0] ?? 0), this.gamepad.y = -Q(n.axes[1] ?? 0), this.gamepad.lookX = Q(n.axes[2] ?? 0), this.gamepad.lookY = Q(n.axes[3] ?? 0), this.gamepad.a = !!n.buttons[0]?.pressed, this.gamepad.b = !!n.buttons[1]?.pressed) : (this.gamepad.connected = !1, this.gamepad.x = this.gamepad.y = 0, this.gamepad.lookX = this.gamepad.lookY = 0, this.gamepad.a = this.gamepad.b = !1);
+		n ? (this.gamepad.connected = !0, this.gamepad.x = $(n.axes[0] ?? 0), this.gamepad.y = -$(n.axes[1] ?? 0), this.gamepad.lookX = $(n.axes[2] ?? 0), this.gamepad.lookY = $(n.axes[3] ?? 0), this.gamepad.a = !!n.buttons[0]?.pressed, this.gamepad.b = !!n.buttons[1]?.pressed) : (this.gamepad.connected = !1, this.gamepad.x = this.gamepad.y = 0, this.gamepad.lookX = this.gamepad.lookY = 0, this.gamepad.a = this.gamepad.b = !1);
 		let r = (this.down("KeyD") || this.down("ArrowRight") ? 1 : 0) - (this.down("KeyA") || this.down("ArrowLeft") ? 1 : 0), i = (this.down("KeyW") || this.down("ArrowUp") ? 1 : 0) - (this.down("KeyS") || this.down("ArrowDown") ? 1 : 0);
-		this.move.x = f(r + this.joy.x + this.gamepad.x, -1, 1), this.move.y = f(i + this.joy.y + this.gamepad.y, -1, 1), this.look.x = this.lookAccum.x + this.gamepad.lookX * e * 700, this.look.y = this.lookAccum.y + this.gamepad.lookY * e * 700, this.wheel = this.wheelAccum;
+		this.move.x = E(r + this.joy.x + this.gamepad.x, -1, 1), this.move.y = E(i + this.joy.y + this.gamepad.y, -1, 1), this.look.x = this.lookAccum.x + this.gamepad.lookX * e * 700, this.look.y = this.lookAccum.y + this.gamepad.lookY * e * 700, this.wheel = this.wheelAccum;
 	}
 	endStep() {
 		this.lookAccum.x = 0, this.lookAccum.y = 0, this.wheelAccum = 0, this.pressedKeys.clear(), this.pointer.pressed = !1;
@@ -1923,18 +2025,28 @@ var ee = class {
 		for (let e of this.cleanup) e();
 		this.cleanup = [];
 	}
-}, te = class {
+}, lt = class {
 	fps = 0;
 	frameMs = 0;
 	objects = 0;
 	drawCalls = 0;
 	particles = 0;
 	gpuMs = 0;
+	cpuMs = 0;
+	gpuCullMs = 0;
+	gpuShadowMs = 0;
+	gpuMainMs = 0;
+	batches = 0;
+	instances = 0;
 	el = null;
 	frames = 0;
 	acc = 0;
 	gpuAcc = 0;
 	gpuN = 0;
+	cpuAcc = 0;
+	gpuCullAcc = 0;
+	gpuShadowAcc = 0;
+	gpuMainAcc = 0;
 	visible = !1;
 	get shown() {
 		return this.visible;
@@ -1952,16 +2064,16 @@ var ee = class {
 	toggle() {
 		this.visible ? this.hide() : this.show();
 	}
-	tick(e, t, n, r = 0, i = 0) {
-		if (this.frames++, this.acc += e, i > 0 && (this.gpuAcc += i, this.gpuN++), !(this.acc < .5) && (this.fps = this.frames / this.acc, this.frameMs = this.acc / this.frames * 1e3, this.objects = t, this.drawCalls = n, this.particles = r, this.gpuMs = this.gpuN > 0 ? this.gpuAcc / this.gpuN : 0, this.frames = 0, this.acc = 0, this.gpuAcc = 0, this.gpuN = 0, this.el)) {
-			let e = `${this.fps.toFixed(0)} FPS · ${this.frameMs.toFixed(1)} ms · ${this.objects} objects · ${this.drawCalls} draw calls`;
-			this.particles > 0 && (e += ` · ${this.particles} particles`), this.gpuMs > 0 && (e += ` · GPU ${this.gpuMs.toFixed(1)} ms`), this.el.textContent = e;
+	tick(e, t, n, r = 0, i = 0, a = 0, o = 0, s = 0, c = 0, l = 0, u = 0) {
+		if (this.frames++, this.acc += e, this.cpuAcc += a, i > 0 && (this.gpuAcc += i, this.gpuCullAcc += o, this.gpuShadowAcc += s, this.gpuMainAcc += c, this.gpuN++), !(this.acc < .5) && (this.fps = this.frames / this.acc, this.frameMs = this.acc / this.frames * 1e3, this.objects = t, this.drawCalls = n, this.particles = r, this.gpuMs = this.gpuN > 0 ? this.gpuAcc / this.gpuN : 0, this.cpuMs = this.frames > 0 ? this.cpuAcc / this.frames : 0, this.gpuCullMs = this.gpuN > 0 ? this.gpuCullAcc / this.gpuN : 0, this.gpuShadowMs = this.gpuN > 0 ? this.gpuShadowAcc / this.gpuN : 0, this.gpuMainMs = this.gpuN > 0 ? this.gpuMainAcc / this.gpuN : 0, this.batches = l, this.instances = u, this.frames = 0, this.acc = 0, this.gpuAcc = 0, this.gpuN = 0, this.cpuAcc = 0, this.gpuCullAcc = 0, this.gpuShadowAcc = 0, this.gpuMainAcc = 0, this.el)) {
+			let e = `${this.fps.toFixed(0)} FPS · ${this.frameMs.toFixed(1)} ms · CPU ${this.cpuMs.toFixed(1)} ms · ${this.objects} objects · ${this.drawCalls} draws`;
+			this.batches > 0 && (e += ` · ${this.batches} batches / ${this.instances} instances`), this.particles > 0 && (e += ` · ${this.particles} particles`), this.gpuMs > 0 && (e += ` · GPU ${this.gpuMs.toFixed(2)} ms (cull ${this.gpuCullMs.toFixed(2)} / shadow ${this.gpuShadowMs.toFixed(2)} / main ${this.gpuMainMs.toFixed(2)})`), this.el.textContent = e;
 		}
 	}
 	dispose() {
 		this.el?.remove(), this.el = null, this.visible = !1;
 	}
-}, ne = class {
+}, ut = class {
 	update;
 	render;
 	step;
@@ -1985,12 +2097,12 @@ var ee = class {
 		if (!this.running) return;
 		this.raf = requestAnimationFrame(this.frame);
 		let t = (e - this.last) / 1e3;
-		this.last = e, t > .25 && (t = .25), this.acc += t;
+		this.last = e, t > 0 || (t = 0), t > .25 && (t = .25), this.acc += t;
 		let n = 0;
 		for (; this.acc >= this.step && n < 8;) this.update(this.step), this.acc -= this.step, n++;
 		n === 8 && (this.acc = 0), this.render(t);
 	};
-}, $ = class {
+}, dt = class {
 	canvas;
 	world;
 	renderer;
@@ -2009,6 +2121,7 @@ var ee = class {
 		1
 	];
 	time = 0;
+	lastGpuSampleCount = 0;
 	disposed = !1;
 	cssW = 0;
 	cssH = 0;
@@ -2016,7 +2129,7 @@ var ee = class {
 	lastAttrH = 0;
 	cssLocked = !1;
 	constructor(e, t, n = {}, r = !1) {
-		this.canvas = t, this.ownsCanvas = r, this.renderer = new G(e), this.world = new J(this.renderer), this.cameras = new Y(this.world), n.fov !== void 0 && (this.cameras.rig.fov = n.fov), n.background !== void 0 && this.background(n.background), this.input = new ee(t), this.stats = new te(), this.pixelRatio = n.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2), this.loop = new ne((e) => this.update(e), (e) => this.frame(e), n.fixedStep ?? 1 / 60);
+		this.canvas = t, this.ownsCanvas = r, this.renderer = new ot(e), this.world = new Y(this.renderer), this.cameras = new X(this.world), n.fov !== void 0 && (this.cameras.rig.fov = n.fov), n.background !== void 0 && this.background(n.background), this.input = new ct(t), this.stats = new lt(), this.pixelRatio = n.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2), this.loop = new ut((e) => this.update(e), (e) => this.frame(e), n.fixedStep ?? 1 / 60);
 	}
 	get isRunning() {
 		return this.loop.isRunning;
@@ -2028,7 +2141,7 @@ var ee = class {
 		};
 	}
 	background(e) {
-		this.clear = S(e);
+		this.clear = P(e);
 	}
 	light(e) {
 		this.renderer.setLight(e);
@@ -2066,7 +2179,8 @@ var ee = class {
 		this.renderer.writeCamera(t.eye, t.focus, t.fov * Math.PI / 180, t.near, t.far), this.renderer.render(this.clear, e);
 		let n = 0;
 		for (let e of this.renderer.vfxList) n += e.live;
-		this.stats.tick(e, this.world.count, this.renderer.drawCalls, n, this.renderer.gpuMs);
+		let r = this.renderer.gpuSampleCount !== this.lastGpuSampleCount;
+		r && (this.lastGpuSampleCount = this.renderer.gpuSampleCount), this.stats.tick(e, this.world.count, this.renderer.drawCalls, n, r ? this.renderer.gpuMs : 0, this.renderer.cpuMs, r ? this.renderer.gpuCullMs : 0, r ? this.renderer.gpuShadowMs : 0, r ? this.renderer.gpuMainMs : 0, this.renderer.activeBatchCount, this.renderer.submittedInstances);
 	}
 	resize() {
 		let e = this.canvas.getBoundingClientRect(), t = e.width, n = e.height;
@@ -2075,7 +2189,7 @@ var ee = class {
 		(this.canvas.width !== i || this.canvas.height !== a) && (this.canvas.width = i, this.canvas.height = a), this.lastAttrW = i, this.lastAttrH = a, this.renderer.resize(i, a);
 	}
 };
-async function re(e = {}) {
+async function en(e = {}) {
 	let t, n = !1;
 	if (e.canvas instanceof HTMLCanvasElement) t = e.canvas;
 	else if (typeof e.canvas == "string") {
@@ -2083,8 +2197,8 @@ async function re(e = {}) {
 		if (!(n instanceof HTMLCanvasElement)) throw Error(`Canvas not found: ${e.canvas}`);
 		t = n;
 	} else t = document.createElement("canvas"), t.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;display:block;", document.body.appendChild(t), n = !0;
-	return new $(await u(t), t, e, n);
+	return new dt(await oe(t), t, e, n);
 }
-export { Y as Cameras, n as Cube, $ as Game, e as Plane, i as Sphere, B as Vfx, c as WebGPUUnsupportedError, J as World, f as clamp, re as createGame, o as createMesh, x as frustumPlanes, l as hasWebGPU, s as loadGLTF, y as mat4LookAt, b as mat4Multiply, v as mat4Ortho, _ as mat4Perspective, r as parseGLTF, m as quatFromEuler, p as quatMul, h as quatRotate, d as showErrorScreen, a as toModel };
+export { u as AutomaticPostProcessing, X as Cameras, te as CompiledRenderGraph, n as Cube, dt as Game, c as MaterialSystem, e as Plane, ne as RenderGraph, f as ShaderCompilationError, l as ShaderMaterial, i as Sphere, W as Vfx, d as WGSL_AUTOMATIC_POST_PROCESSING, v as WGSL_BLOOM_COMPOSITE, y as WGSL_BLOOM_THRESHOLD, b as WGSL_DEPTH_OF_FIELD, re as WGSL_ENVIRONMENT_PREFILTER, ie as WGSL_EQUIRECT_TO_CUBE, x as WGSL_GAUSSIAN_BLUR, p as WGSL_MESH_MATERIAL, m as WGSL_PBR_MESH, S as WGSL_SCREEN_SPACE, w as WebGPUUnsupportedError, Y as World, E as clamp, h as compileWGSL, C as createComputePass, ae as createEnvironmentMap, ee as createFullscreenPass, en as createGame, o as createMesh, _ as createPbrMeshMaterial, N as frustumPlanes, T as hasWebGPU, s as loadGLTF, j as mat4LookAt, M as mat4Multiply, A as mat4Ortho, k as mat4Perspective, g as normalizeWGSLSource, r as parseGLTF, O as quatFromEuler, D as quatMul, ce as quatRotate, se as showErrorScreen, a as toModel };
 
 //# sourceMappingURL=index.js.map

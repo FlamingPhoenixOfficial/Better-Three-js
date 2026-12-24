@@ -31,6 +31,7 @@ export declare class Game {
     private readonly modelCache;
     private clear;
     private time;
+    private lastGpuSampleCount;
     private disposed;
     private cssW;
     private cssH;

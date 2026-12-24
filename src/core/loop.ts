@@ -35,6 +35,7 @@ export class Loop {
     this.raf = requestAnimationFrame(this.frame);
     let dt = (now - this.last) / 1000;
     this.last = now;
+    if (!(dt > 0)) dt = 0;
     if (dt > 0.25) dt = 0.25;
     this.acc += dt;
     let steps = 0;

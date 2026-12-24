@@ -5,16 +5,26 @@ export declare class Stats {
     drawCalls: number;
     particles: number;
     gpuMs: number;
+    cpuMs: number;
+    gpuCullMs: number;
+    gpuShadowMs: number;
+    gpuMainMs: number;
+    batches: number;
+    instances: number;
     private el;
     private frames;
     private acc;
     private gpuAcc;
     private gpuN;
+    private cpuAcc;
+    private gpuCullAcc;
+    private gpuShadowAcc;
+    private gpuMainAcc;
     private visible;
     get shown(): boolean;
     show(): void;
     hide(): void;
     toggle(): void;
-    tick(frameDt: number, objects: number, drawCalls: number, particles?: number, gpuMs?: number): void;
+    tick(frameDt: number, objects: number, drawCalls: number, particles?: number, gpuMs?: number, cpuMs?: number, gpuCullMs?: number, gpuShadowMs?: number, gpuMainMs?: number, batches?: number, instances?: number): void;
     dispose(): void;
 }

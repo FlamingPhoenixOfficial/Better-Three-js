@@ -2,6 +2,7 @@ import { type Batch, type Renderer } from '../render/renderer';
 import { type Vec3 } from './math';
 import type { MeshDef } from '../meshes';
 import type { Color, Model, Texture } from '../types';
+import type { MeshShaderMaterial } from '../modules/materials';
 export type Entity = number;
 export type Spawnable = MeshDef | Model;
 export interface SpawnOptions {
@@ -11,6 +12,8 @@ export interface SpawnOptions {
     scale?: number | Vec3;
     color?: Color;
     texture?: Texture;
+    /** Optional renderer mesh material. Entities sharing mesh, texture and material are instanced together. */
+    material?: MeshShaderMaterial | null;
     visible?: boolean;
     parent?: Entity;
 }

@@ -43,7 +43,7 @@ function initEcs(): void {
   let last = performance.now();
   let frame = 0;
   const step = (now: number): void => {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     world.update(dt);
     if (++frame % 4 === 0) render();
@@ -159,7 +159,7 @@ function initAnimation(): void {
   byId<HTMLButtonElement>('tween-restart').addEventListener('click', restart);
   let last = performance.now();
   const step = (now: number): void => {
-    manager.update(Math.min(0.05, (now - last) / 1000));
+    manager.update(Math.max(0, Math.min(0.05, (now - last) / 1000)));
     last = now;
     bar.style.width = `${Math.max(0, Math.min(100, target.x))}%`;
     value.textContent = `${target.x.toFixed(1)}%`;
