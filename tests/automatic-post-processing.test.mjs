@@ -1,3 +1,5 @@
+globalThis.GPUBufferUsage ??= { UNIFORM: 64, COPY_DST: 8 };
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AutomaticPostProcessing } from '../dist/automatic-post-processing.js';
