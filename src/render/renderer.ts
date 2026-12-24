@@ -82,6 +82,7 @@ export class Renderer {
   /** Number of active mesh batches and candidate instances submitted to culling. */
   activeBatchCount = 0;
   submittedInstances = 0;
+  readonly gpuTimingSupported: boolean;
 
   lightDir: Vec3 = [0.45, 1, 0.35];
   lightColor: [number, number, number] = [1, 1, 1];
@@ -102,6 +103,7 @@ export class Renderer {
   private readonly queryResolve: GPUBuffer | null = null;
   private readonly queryRead: GPUBuffer | null = null;
   private queryBusy = false;
+  gpuSampleCount = 0;
   private readonly cameraBuffer: GPUBuffer;
   private readonly cameraData = new Float32Array(CAMERA_BYTES / 4);
   private readonly cameraCullBind: GPUBindGroup;
@@ -133,6 +135,7 @@ export class Renderer {
   constructor(gpu: GPU) {
     this.gpu = gpu;
     this.device = gpu.device;
+    this.gpuTimingSupported = gpu.timestamps;
     this.materials = new MaterialSystem(this.device, gpu.format);
     this.queue = gpu.device.queue;
     const device = gpu.device;
@@ -748,6 +751,7 @@ export class Renderer {
         this.gpuShadowMs = timedShadow ? elapsed(2, 3) : 0;
         this.gpuMainMs = elapsed(4, 5);
         this.gpuMs = this.gpuCullMs + this.gpuShadowMs + this.gpuMainMs;
+        this.gpuSampleCount++;
         buffer.unmap();
         this.queryBusy = false;
       }).catch(() => {
