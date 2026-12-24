@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MaterialSystem } from '../dist/materials.js';
 
+globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+globalThis.GPUBufferUsage ??= { UNIFORM: 64, COPY_DST: 8 };
+
 function fakeDevice() {
   const calls = { layouts: 0, pipelines: 0, bindGroups: 0, writes: [] };
   const device = {
