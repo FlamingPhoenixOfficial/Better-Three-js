@@ -51,7 +51,7 @@ test('shader toolkit: exposes reusable noise, color and fullscreen WGSL chunks',
 });
 
 test('shader toolkit: normalizes rich-text punctuation into WGSL-safe ASCII', () => {
-  const result = normalizeWGSLSource('let text = “hello” — world…;\\u00a0');
+  const result = normalizeWGSLSource('let text = “hello” — world…;\u00a0');
   assert.equal(result.code, 'let text = "hello" - world...; ');
   assert.equal(result.replacements, 5);
 });
@@ -67,6 +67,6 @@ test('shader toolkit: fullscreen source joins stages with a real newline', async
     async createRenderPipelineAsync() { return {}; },
   };
   await createFullscreenPipeline(device, '@fragment fn fs(input: B3FullscreenOut) -> @location(0) vec4f { return vec4f(1.0); }', { format: 'rgba8unorm' });
-  assert.match(source, /}\\n@fragment/);
-  assert.doesNotMatch(source, /}\\\\n@fragment/);
+  assert.ok(source.includes('}\\n@fragment'));
+  assert.ok(!source.includes('}\\\\n@fragment'));
 });
