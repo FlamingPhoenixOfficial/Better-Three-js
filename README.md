@@ -163,6 +163,55 @@ Binding 0 is a uniform buffer. Declare texture and sampler slots in the descript
 
 The shader compiler normalizes common rich-text punctuation (smart quotes, typographic dashes, ellipses, non-breaking spaces and byte-order marks) before compilation. The live playground reports when it has normalized pasted source.
 
+### Render graph
+
+The render graph declares texture reads/writes and schedules passes from producer/consumer dependencies. It also aliases compatible transient textures when their lifetimes do not overlap. The graph encodes into a command encoder owned by your renderer; it does not submit or present for you.
+
+```ts
+import { RenderGraph } from 'better-three-js';
+
+const device = game.renderer.device;
+const commandEncoder = device.createCommandEncoder();
+const graph = new RenderGraph();
+const sceneColor = graph.createTexture({
+  label: 'scene-color',
+  size: [canvas.width, canvas.height, 1],
+  format: navigator.gpu.getPreferredCanvasFormat(),
+  usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+});
+const postColor = graph.createTexture({
+  label: 'post-color',
+  size: [canvas.width, canvas.height, 1],
+  format: navigator.gpu.getPreferredCanvasFormat(),
+  usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+});
+
+graph.addPass({
+  name: 'post-process',
+  reads: [sceneColor],
+  writes: [postColor],
+  execute: ({ device, encoder, texture }) => {
+    // Begin a render/compute pass using texture(sceneColor) and texture(postColor).
+  },
+});
+graph.addPass({
+  name: 'scene',
+  writes: [sceneColor],
+  execute: ({ encoder, texture }) => {
+    // Encode the scene pass.
+  },
+});
+
+const compiled = graph.compile(device);
+compiled.encode(commandEncoder);
+device.queue.submit([commandEncoder.finish()]);
+// When the graph is no longer in use:
+await device.queue.onSubmittedWorkDone();
+compiled.destroy();
+```
+
+A transient handle must have one writer; readers are automatically ordered after it. Passes may be declared in any order. Use a new handle for each successive output (ping-pong for iterative effects), or `after: ['pass-name']` for non-resource ordering. Imported textures remain caller-owned. `compiled.transientTextureCount` reports physical transient allocations after aliasing.
+
 ### Materials on world meshes
 
 Custom shader materials can also be assigned to normal world entities. The renderer keeps its existing GPU culling, indirect instancing and shadow-map path. Entities are batched by geometry, texture **and material**, so entities using the same material remain instanced together.

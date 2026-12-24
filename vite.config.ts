@@ -24,6 +24,7 @@ export default defineConfig({
         scene: 'src/modules/scene.ts',
         shaders: 'src/modules/shaders.ts',
         materials: 'src/modules/materials.ts',
+        'render-graph': 'src/modules/render-graph.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },

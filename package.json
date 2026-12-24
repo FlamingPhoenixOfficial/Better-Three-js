@@ -66,6 +66,10 @@
     "./materials": {
       "types": "./dist/modules/materials.d.ts",
       "import": "./dist/materials.js"
+    },
+    "./render-graph": {
+      "types": "./dist/modules/render-graph.d.ts",
+      "import": "./dist/render-graph.js"
     }
   },
   "files": [
