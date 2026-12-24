@@ -125,6 +125,44 @@ const pipeline = await createFullscreenPipeline(game.renderer.device, fragmentSo
 
 `createFullscreenPipeline()` composes the shared full-screen vertex stage with your fragment source and creates an auto-layout render pipeline. It is useful for post-processing, procedural backgrounds and full-screen effects; bind groups and render targets remain under your control. Compilation errors throw `ShaderCompilationError` with line/column diagnostics. Try the [live WGSL playground](https://flamingphoenixofficial.github.io/Better-Three-js/shader-playground.html) to edit and preview shaders in a WebGPU browser.
 
+### Shader materials
+
+The renderer exposes a reusable material factory with pipeline caching, explicit uniform/texture/sampler bindings and render-pass integration.
+
+```ts
+const material = await game.renderer.createMaterial({
+  label: 'animated-gradient',
+  uniformSize: 16,
+  code: `
+    struct Params { time: f32, pad0: f32, pad1: f32, pad2: f32 }
+    @group(0) @binding(0) var<uniform> params: Params;
+
+    @vertex
+    fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+      let p = array<vec2f, 3>(
+        vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0)
+      );
+      return vec4f(p[i], 0.0, 1.0);
+    }
+
+    @fragment
+    fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+      let wave = 0.5 + 0.5 * sin(p.x * 0.01 + params.time);
+      return vec4f(wave, 0.2, 1.0 - wave, 1.0);
+    }
+  `,
+});
+
+material.setUniforms(new Float32Array([elapsedSeconds, 0, 0, 0]));
+// Inside an application-owned render pass:
+material.bind(renderPass);
+renderPass.draw(3);
+```
+
+Binding 0 is a uniform buffer. Declare texture and sampler slots in the descriptor with explicit binding numbers and initial GPU views/samplers; replace them later with `material.setResource(binding, resource)`. Uniform uploads are bounds/alignment checked. Identical shader and pipeline-state descriptions share a cached render pipeline. The renderer still owns its optimized built-in instancing, culling and shadow path; custom materials are currently rendered through application-owned render passes rather than silently changing existing mesh batches.
+
+The shader compiler normalizes common rich-text punctuation (smart quotes, typographic dashes, ellipses, non-breaking spaces and byte-order marks) before compilation. The live playground reports when it has normalized pasted source.
+
 ### Particle effects
 
 `game.vfx()` runs particle simulation and billboard drawing on the GPU. Emitters support bursts, continuous rates, prewarming, custom sprite textures, additive/alpha blending, optional depth sorting, rotation, spin and procedural turbulence.

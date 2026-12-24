@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const {
-  compileWGSL, ShaderCompilationError,
+  compileWGSL, ShaderCompilationError, normalizeWGSLSource,
   WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX,
 } = await import('../dist/shaders.js');
 
@@ -48,4 +48,25 @@ test('shader toolkit: exposes reusable noise, color and fullscreen WGSL chunks',
   assert.match(WGSL_COLOR, /b3Fresnel/);
   assert.match(WGSL_COLOR, /b3ToneMapAces/);
   assert.match(WGSL_FULLSCREEN_VERTEX, /b3FullscreenVertex/);
+});
+
+test('shader toolkit: normalizes rich-text punctuation into WGSL-safe ASCII', () => {
+  const result = normalizeWGSLSource('let text = “hello” — world…;\u00a0');
+  assert.equal(result.code, 'let text = "hello" - world...; ');
+  assert.equal(result.replacements, 5);
+});
+
+test('shader toolkit: fullscreen source joins stages with a real newline', async () => {
+  const { createFullscreenPipeline } = await import('../dist/shaders.js');
+  let source = '';
+  const device = {
+    createShaderModule({ code }) {
+      source = code;
+      return { async getCompilationInfo() { return { messages: [] }; } };
+    },
+    async createRenderPipelineAsync() { return {}; },
+  };
+  await createFullscreenPipeline(device, '@fragment fn fs(input: B3FullscreenOut) -> @location(0) vec4f { return vec4f(1.0); }', { format: 'rgba8unorm' });
+  assert.ok(source.includes('}\n\n@fragment'));
+  assert.ok(!source.includes('}\\n\\n@fragment'));
 });

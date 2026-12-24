@@ -62,6 +62,10 @@
     "./shaders": {
       "types": "./dist/modules/shaders.d.ts",
       "import": "./dist/shaders.js"
+    },
+    "./materials": {
+      "types": "./dist/modules/materials.d.ts",
+      "import": "./dist/materials.js"
     }
   },
   "files": [

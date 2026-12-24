@@ -3,6 +3,25 @@
  * WebGPU shaders without taking a dependency on the renderer internals.
  */
 
+/** Replace common rich-text punctuation with WGSL-safe ASCII equivalents. */
+export function normalizeWGSLSource(source: string): { code: string; replacements: number } {
+  const substitutions: [RegExp, string][] = [
+    [/\uFEFF/g, ''],
+    [/\u00A0/g, ' '],
+    [/[\u2018\u2019\u201A\u201B]/g, "'"],
+    [/[\u201C\u201D\u201E\u201F]/g, '"'],
+    [/[\u2010-\u2015\u2212]/g, '-'],
+    [/\u2026/g, '...'],
+    [/\u2192/g, '->'],
+  ];
+  let code = source;
+  let replacements = 0;
+  for (const [pattern, replacement] of substitutions) {
+    code = code.replace(pattern, () => { replacements++; return replacement; });
+  }
+  return { code, replacements };
+}
+
 export interface ShaderCompileOptions {
   /** Optional label shown in WebGPU validation/debug messages. */
   label?: string;
@@ -41,7 +60,8 @@ export async function compileWGSL(
     throw new TypeError('WGSL source must be a non-empty string.');
   }
   const label = options.label ?? 'custom-wgsl';
-  const module = device.createShaderModule({ code, label });
+  const normalized = normalizeWGSLSource(code);
+  const module = device.createShaderModule({ code: normalized.code, label });
   const info = await module.getCompilationInfo();
   const diagnostics: ShaderDiagnostic[] = info.messages.map((message) => ({
     message: message.message,
@@ -78,7 +98,7 @@ export async function createFullscreenPipeline(
   }
   const label = options.label ?? 'b3-fullscreen-pipeline';
   // Keep the shared vertex output struct and both entry points in one module.
-  const module = await compileWGSL(device, `${WGSL_FULLSCREEN_VERTEX}\\n${fragmentCode}`, { label });
+  const module = await compileWGSL(device, `${WGSL_FULLSCREEN_VERTEX}\n${fragmentCode}`, { label });
   return device.createRenderPipelineAsync({
     label,
     layout: 'auto',
