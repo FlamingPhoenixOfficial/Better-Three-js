@@ -17,3 +17,5 @@ export {
 } from './core/math';
 
 // Optional utility modules; imported from dedicated subpaths to keep the core lean.
+
+export { compileWGSL, ShaderCompilationError, WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX, type ShaderCompileOptions, type ShaderDiagnostic } from './modules/shaders';
