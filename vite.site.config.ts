@@ -25,6 +25,7 @@ export default defineConfig(({ command, isPreview }) => ({
       { find: /^better-three-js\/scene$/, replacement: src('modules/scene.ts') },
       { find: /^better-three-js\/shaders$/, replacement: src('modules/shaders.ts') },
       { find: /^better-three-js\/materials$/, replacement: src('modules/materials.ts') },
+      { find: /^better-three-js\/render-graph$/, replacement: src('modules/render-graph.ts') },
       { find: /^better-three-js$/, replacement: src('index.ts') },
     ],
   },
