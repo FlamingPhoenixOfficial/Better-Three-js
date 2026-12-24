@@ -16,7 +16,9 @@ test('fullscreen pipeline compiles fragment and toolkit vertex stages', async ()
   };
   const result = await createFullscreenPipeline(device, '@fragment fn fs() -> @location(0) vec4f { return vec4f(1.0); }', { format: 'rgba8unorm' });
   assert.deepEqual(result, { pipeline: true });
-  assert.equal(modules.length, 2);
+  assert.equal(modules.length, 1);
+  assert.match(modules[0].code, /b3FullscreenVertex/);
+  assert.match(modules[0].code, /fn fs/);
   assert.equal(descriptor.layout, 'auto');
   assert.equal(descriptor.vertex.entryPoint, 'b3FullscreenVertex');
   assert.equal(descriptor.fragment.entryPoint, 'fs');
