@@ -526,3 +526,15 @@ game.start();
 ```
 
 Set `enabled: false` to return to the direct-to-canvas path. This initial managed stack includes ACES tone mapping, exposure, vignette and chromatic aberration in one fullscreen pass. Bloom and depth of field remain available through the lower-level fullscreen/compute pass helpers and are not yet automatically scheduled by this stack. Tone mapping is intended for linear scene color; avoid applying a second display transform in custom material shaders when using the managed composite.
+
+
+### PBR material texture inputs
+
+`createPbrMeshMaterial` now accepts optional material maps in addition to its base color and environment cube:
+
+- `metallicRoughnessMap`: metallic in blue, roughness in green (glTF channel convention).
+- `normalMap`: tangent-space normal map, with a derivative-built tangent frame.
+- `occlusionMap`: ambient occlusion in red.
+- `emissiveMap` and linear `emissiveFactor`.
+
+Missing maps use the renderer's white texture and are disabled through uniform feature flags. These are GPU texture views, so applications remain responsible for decoding/uploading source images and handling their color spaces. Base color and emissive maps should be uploaded with the correct sRGB-to-linear workflow; metallic/roughness, normal and AO data are linear.
