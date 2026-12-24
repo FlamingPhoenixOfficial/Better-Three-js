@@ -7,6 +7,7 @@ import type { Vec3 } from '../core/math';
 import type { Color, Texture } from '../types';
 
 export type VfxBlend = 'add' | 'alpha';
+export type VfxShape = 'sphere' | 'box' | 'cone';
 
 export interface VfxOptions {
   /** Max particles in this emitter's buffer. Default 10000. */
@@ -50,6 +51,10 @@ export interface VfxOptions {
    * Set at creation. Default false.
    */
   sort?: boolean;
+  /** Spawn volume: sphere (default), box, or upward-facing cone. */
+  shape?: VfxShape;
+  /** Cone half-angle in radians. Default π/6; used with shape: 'cone'. */
+  coneAngle?: number;
   /** Random initial billboard rotation in radians. Default [0, 2π]. */
   rotation?: number | [number, number];
   /** Angular velocity in radians/second. Default 0. */
@@ -83,7 +88,7 @@ export interface VfxHost {
 
 const PARTICLE_FLOATS = 12;
 const PARTICLE_BYTES = PARTICLE_FLOATS * 4;
-const UNIFORM_BYTES = 144;
+const UNIFORM_BYTES = 160;
 const WORKGROUP = 64;
 const SORT_BUCKETS = 2048;
 const SORT_WORKGROUP = 256;
@@ -120,6 +125,8 @@ export class Vfx {
   private rotationMax = Math.PI * 2;
   private spin = 0;
   private turbulence = 0;
+  private shape: VfxShape = 'sphere';
+  private coneAngle = Math.PI / 6;
   private colorA: [number, number, number, number] = [1, 1, 1, 1];
   private colorB: [number, number, number, number] = [0, 0, 0, 0];
   private autoRate = true;
@@ -312,6 +319,8 @@ export class Vfx {
     u[28] = budget; u[29] = this.max; u[30] = this.frame; u[31] = 0;
     f[32] = this.spin; f[33] = this.turbulence;
     f[34] = this.rotationMin; f[35] = this.rotationMax;
+    f[36] = this.shape === 'box' ? 1 : this.shape === 'cone' ? 2 : 0;
+    f[37] = this.coneAngle;
 
     const queue = this.device.queue;
     queue.writeBuffer(this.uniformBuffer, 0, this.uniformData);
@@ -429,6 +438,8 @@ export class Vfx {
         this.rotationMax = Math.max(o.rotation[0], o.rotation[1]);
       }
     }
+    if (o.shape !== undefined) this.shape = o.shape;
+    if (o.coneAngle !== undefined) this.coneAngle = Math.max(0, Math.min(Math.PI, o.coneAngle));
     if (o.spin !== undefined) this.spin = o.spin;
     if (o.turbulence !== undefined) this.turbulence = Math.max(0, o.turbulence);
     if (o.blend !== undefined) this.blend = o.blend === 'alpha' ? 'alpha' : 'add';
