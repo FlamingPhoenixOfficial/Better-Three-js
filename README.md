@@ -134,7 +134,7 @@ const material = await game.renderer.createMaterial({
   label: 'animated-gradient',
   uniformSize: 16,
   code: `
-    struct Params { time: f32, pad: vec3f }
+    struct Params { time: f32, pad0: f32, pad1: f32, pad2: f32 }
     @group(0) @binding(0) var<uniform> params: Params;
 
     @vertex
