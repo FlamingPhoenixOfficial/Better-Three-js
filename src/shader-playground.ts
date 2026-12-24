@@ -64,10 +64,10 @@ const preset = document.querySelector<HTMLSelectElement>('#preset')!;
 const compileButton = document.querySelector<HTMLButtonElement>('#compile')!;
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
 
-let device: GPUDevice;
-let context: GPUCanvasContext;
+let device: GPUDevice | null = null;
+let context: GPUCanvasContext | null = null;
 let pipeline: GPURenderPipeline | null = null;
-let uniformBuffer: GPUBuffer;
+let uniformBuffer: GPUBuffer | null = null;
 let bindGroup: GPUBindGroup | null = null;
 let pointerX = 0.5;
 let pointerY = 0.5;
@@ -100,6 +100,7 @@ function resize(): void {
 }
 
 async function compile(): Promise<void> {
+  if (!device || !uniformBuffer) return;
   const generation = ++compileGeneration;
   compileButton.disabled = true;
   setStatus('Compiling WGSL…');
@@ -131,7 +132,7 @@ async function compile(): Promise<void> {
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  if (!device || !pipeline || !bindGroup) return;
+  if (!device || !context || !uniformBuffer || !pipeline || !bindGroup) return;
   if (now - lastFrame < 15) return;
   lastFrame = now;
   resize();
