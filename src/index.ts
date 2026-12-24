@@ -16,4 +16,7 @@ export {
   mat4Perspective, mat4Ortho, mat4LookAt, mat4Multiply, frustumPlanes,
 } from './core/math';
 
+export { MaterialSystem, ShaderMaterial, type ShaderMaterialDescriptor, type MaterialTextureSlot, type MaterialSamplerSlot } from './modules/materials';
+export { normalizeWGSLSource, compileWGSL, ShaderCompilationError, type ShaderDiagnostic } from './modules/shaders';
+
 // Optional utility modules; imported from dedicated subpaths to keep the core lean.
