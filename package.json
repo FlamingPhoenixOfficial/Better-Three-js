@@ -1,6 +1,6 @@
 {
   "name": "better-three-js",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "A small, fast, WebGPU-first 3D game library for the web, built from scratch.",
   "license": "MIT",
   "type": "module",
