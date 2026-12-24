@@ -189,10 +189,11 @@ function resolveStorage(storage?: SceneStorage): SceneStorage | null {
 /** Persist a scene under a key. Returns false if storage is unavailable or quota is exceeded. */
 export function saveScene(key: string, scene: SceneDocument, options: ScenePersistenceOptions = {}): boolean {
   if (!key) throw new TypeError('Scene storage key must not be empty.');
+  const serialized = (options.serializer ?? new SceneSerializer()).stringify(scene);
   const storage = resolveStorage(options.storage);
   if (!storage) return false;
   try {
-    storage.setItem((options.prefix ?? 'better-three-js:scene:') + key, (options.serializer ?? new SceneSerializer()).stringify(scene));
+    storage.setItem((options.prefix ?? 'better-three-js:scene:') + key, serialized);
     return true;
   } catch { return false; }
 }
