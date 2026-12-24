@@ -53,3 +53,36 @@ test('material uniform writes validate alignment and bounds', async () => {
   assert.throws(() => material.setUniforms(new Uint8Array(8), 2), /multiple of 4/);
   assert.throws(() => material.setUniforms(new Uint8Array(40)), /exceeds/);
 });
+
+test('material texture and sampler slots are bound and can be replaced', async () => {
+  const { device, calls } = fakeDevice();
+  const textureA = { id: 'texture-a' };
+  const textureB = { id: 'texture-b' };
+  const sampler = { id: 'sampler' };
+  const material = await new MaterialSystem(device, 'bgra8unorm').create({
+    code,
+    textures: [{ binding: 1, view: textureA }],
+    samplers: [{ binding: 2, sampler }],
+  });
+  assert.equal(material.bindGroup.desc.entries.length, 3);
+  const previous = material.bindGroup;
+  material.setResource(1, textureB);
+  assert.notEqual(material.bindGroup, previous);
+  assert.equal(material.bindGroup.desc.entries.find((entry) => entry.binding === 1).resource, textureB);
+  assert.equal(calls.bindGroups, 2);
+});
+
+test('material binds its pipeline and resource group to a render pass', async () => {
+  const { device } = fakeDevice();
+  const material = await new MaterialSystem(device, 'bgra8unorm').create({ code });
+  const calls = [];
+  material.bind({
+    setPipeline(value) { calls.push(['pipeline', value]); },
+    setBindGroup(index, value) { calls.push(['bindGroup', index, value]); },
+  });
+  assert.equal(calls[0][0], 'pipeline');
+  assert.equal(calls[0][1], material.pipeline);
+  assert.equal(calls[1][0], 'bindGroup');
+  assert.equal(calls[1][1], 0);
+  assert.equal(calls[1][2], material.bindGroup);
+});
