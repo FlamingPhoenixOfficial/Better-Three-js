@@ -27,6 +27,25 @@ function fakeDevice() {
   return { device, calls };
 }
 
+test('automatic post-processing is disabled until explicitly configured', () => {
+  const { device, calls } = fakeDevice();
+  const stack = new AutomaticPostProcessing(device, 'bgra8unorm');
+  assert.equal(stack.enabled, false);
+  assert.equal(stack.options.enabled, false);
+
+  const sequence = [];
+  const encoder = {
+    beginRenderPass() {
+      sequence.push('begin');
+      throw new Error('disabled post-processing must not encode a pass');
+    },
+  };
+  stack.encode(encoder, {}, {});
+  assert.deepEqual(sequence, []);
+  assert.equal(calls.filter((call) => call[0] === 'pipeline').length, 0);
+  stack.destroy();
+});
+
 test('automatic post-processing validates configuration and compiles once', async () => {
   const { device, calls } = fakeDevice();
   const stack = new AutomaticPostProcessing(device, 'bgra8unorm');
