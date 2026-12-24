@@ -22,7 +22,8 @@
       "better-three-js/materials": ["./src/modules/materials.ts"],
       "better-three-js/render-graph": ["./src/modules/render-graph.ts"],
       "better-three-js/pbr": ["./src/modules/pbr.ts"],
-      "better-three-js/post-processing": ["./src/modules/post-processing.ts"]
+      "better-three-js/post-processing": ["./src/modules/post-processing.ts"],
+      "better-three-js/environment": ["./src/modules/environment.ts"]
     },
     "strict": true,
     "noUnusedLocals": true,
