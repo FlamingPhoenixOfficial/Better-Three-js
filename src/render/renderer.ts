@@ -11,6 +11,7 @@ import { VFX_DRAW_WGSL, VFX_SIM_WGSL, VFX_SORT_WGSL } from './vfx-shaders';
 import { Vfx, type VfxBlend, type VfxHost, type VfxOptions } from './vfx';
 import type { Texture } from '../types';
 import type { GPU } from '../gpu/device';
+import { MaterialSystem, type ShaderMaterial, type ShaderMaterialDescriptor } from '../modules/materials';
 
 export const INSTANCE_FLOATS = 16;
 const INSTANCE_BYTES = 64;
@@ -62,6 +63,8 @@ const VERTEX_LAYOUT: GPUVertexBufferLayout = {
 
 export class Renderer {
   readonly device: GPUDevice;
+  /** Shader material factory and GPU pipeline cache for custom render passes. */
+  readonly materials: MaterialSystem;
   readonly batches: Batch[] = [];
   readonly white: Texture;
   /** Default VFX sprite: a soft round glow. */
@@ -119,6 +122,7 @@ export class Renderer {
   constructor(gpu: GPU) {
     this.gpu = gpu;
     this.device = gpu.device;
+    this.materials = new MaterialSystem(this.device, gpu.format);
     this.queue = gpu.device.queue;
     const device = gpu.device;
 
@@ -359,6 +363,11 @@ export class Renderer {
       layout: this.shadowPipeline.getBindGroupLayout(0),
       entries: [{ binding: 0, resource: { buffer: this.cameraBuffer } }],
     });
+  }
+
+  /** Create a cached custom WGSL material for use in application render passes. */
+  createMaterial(descriptor: ShaderMaterialDescriptor): Promise<ShaderMaterial> {
+    return this.materials.create(descriptor);
   }
 
   setLight(opts: LightOptions): void {
