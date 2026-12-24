@@ -42,6 +42,8 @@ export interface NaniteHost {
     readonly drawCameraBind: GPUBindGroup;
     readonly cullPipeline: GPUComputePipeline;
     readonly drawPipeline: GPURenderPipeline;
+    readonly shadowPipeline: GPURenderPipeline;
+    readonly shadowCameraBind: GPUBindGroup;
     /** Pixels per world unit at distance 1 for the current frame. */
     readonly screenScale: () => number;
     readonly remove: (nanite: Nanite) => void;
@@ -59,6 +61,8 @@ export interface NaniteOptions extends NaniteBuildOptions {
     errorThreshold?: number;
     /** Cull and draw while true. Default true. */
     visible?: boolean;
+    /** Flat-color every cluster by its chosen LOD level. Default false. */
+    debugLod?: boolean;
 }
 export declare class Nanite {
     /** Source triangle count (full detail). */
@@ -73,13 +77,17 @@ export declare class Nanite {
     visible: boolean;
     /** Screen-space error in pixels where a coarser LOD takes over. */
     errorThreshold: number;
+    /** Color each cluster by its chosen LOD level (green = full detail, then yellow, orange, red, magenta, blue). */
+    debugLod: boolean;
     private disposed;
     private readonly queue;
     private readonly host;
     private readonly cullPipeline;
     private readonly drawPipeline;
+    private readonly shadowPipeline;
     private readonly cullCameraBind;
     private readonly drawCameraBind;
+    private readonly shadowCameraBind;
     private readonly screenScale;
     private scaleX;
     private scaleY;
@@ -107,6 +115,8 @@ export declare class Nanite {
     simulate(encoder: GPUCommandEncoder): void;
     /** Draw every visible cluster with one indirect call. Called inside the main render pass. */
     draw(pass: GPURenderPassEncoder): boolean;
+    /** Draw visible clusters into the shadow map. Called inside the shadow render pass. */
+    drawShadow(pass: GPURenderPassEncoder): boolean;
     dispose(): void;
     private apply;
 }

@@ -28,7 +28,8 @@ struct NaniteParams {
   clusterCount: u32,
   lodCount: u32,
   lodErrors: array<vec4f, 2>,
-  pad: vec2f,
+  debugLod: f32,
+  pad: f32,
 };
 `;
 
@@ -96,7 +97,18 @@ struct VOut {
   @location(1) uv: vec2f,
   @location(2) color: vec4f,
   @location(3) worldPos: vec3f,
+  @location(4) debugLod: f32,
+  @location(5) level: f32,
 };
+
+fn lodColor(level: f32) -> vec3f {
+  if (level < 0.5) { return vec3f(0.22, 0.85, 0.35); }
+  if (level < 1.5) { return vec3f(0.95, 0.85, 0.2); }
+  if (level < 2.5) { return vec3f(1.0, 0.55, 0.15); }
+  if (level < 3.5) { return vec3f(0.95, 0.25, 0.3); }
+  if (level < 4.5) { return vec3f(0.75, 0.3, 0.95); }
+  return vec3f(0.2, 0.55, 1.0);
+}
 
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
@@ -109,6 +121,8 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
     out.uv = vec2f(0.0, 0.0);
     out.color = vec4f(0.0);
     out.worldPos = vec3f(0.0);
+    out.debugLod = 0.0;
+    out.level = 0.0;
     return out;
   }
   let base = indices[c.indexOffset + vi] * 8u;
@@ -125,7 +139,22 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
   out.uv = vec2f(vertexData[base + 6u], vertexData[base + 7u]);
   out.color = obj.color;
   out.worldPos = wp.xyz;
+  out.debugLod = obj.debugLod;
+  out.level = f32(c.level);
   return out;
+}
+
+@vertex
+fn vsShadow(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> @builtin(position) vec4f {
+  let c = clusters[visible[ii]];
+  if (vi >= c.indexCount) {
+    return vec4f(2.0, 2.0, 2.0, 1.0);
+  }
+  let base = indices[c.indexOffset + vi] * 8u;
+  let pos = vec3f(vertexData[base], vertexData[base + 1u], vertexData[base + 2u]);
+  let lp = vec4f(pos, 1.0);
+  let wp = vec4f(dot(obj.r0, lp), dot(obj.r1, lp), dot(obj.r2, lp), 1.0);
+  return cam.lightViewProj * wp;
 }
 
 fn shadowFactor(worldPos: vec3f, ndl: f32) -> f32 {
@@ -156,6 +185,9 @@ fn shadowFactor(worldPos: vec3f, ndl: f32) -> f32 {
 
 @fragment
 fn fs(in: VOut) -> @location(0) vec4f {
+  if (in.debugLod > 0.5) {
+    return vec4f(lodColor(in.level), 1.0);
+  }
   let n = normalize(in.normal);
   let l = normalize(cam.lightDir.xyz);
   let v = normalize(cam.eye.xyz - in.worldPos);

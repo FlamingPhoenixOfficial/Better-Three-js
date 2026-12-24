@@ -76,38 +76,73 @@ function meshBounds(vertices: Float32Array): Bounds {
   };
 }
 
-/** Vertex clustering simplification: snap vertices to a grid and drop flat triangles. */
+/**
+ * Vertex clustering simplification: snap vertices to a grid and drop flat triangles.
+ * Vertices weld only with vertices they share a triangle edge with inside the
+ * same grid cell. Duplicated vertices at UV seams or hard edges never share a
+ * triangle, so their separate normals and UVs survive simplification.
+ */
 function simplify(src: LevelMesh, cells: number, bounds: Bounds): LevelMesh {
   const { cx, cy, cz, extent } = bounds;
-  const cellOf = (v: number): number => v * cells;
-  // Weld vertices that fall in the same grid cell.
-  const oldToNew = new Int32Array(src.vertices.length / VERTEX_FLOATS).fill(-1);
-  const map = new Map<number, number>();
-  const acc: number[] = []; // 8 sums + 1 count per new vertex
   const count = src.vertices.length / VERTEX_FLOATS;
+  const cellKey = new Int32Array(count);
   for (let v = 0; v < count; v++) {
     const o = v * VERTEX_FLOATS;
-    const x = src.vertices[o], y = src.vertices[o + 1], z = src.vertices[o + 2];
-    let ix = Math.floor(cellOf((x - cx) / (2 * extent) + 0.5));
-    let iy = Math.floor(cellOf((y - cy) / (2 * extent) + 0.5));
-    let iz = Math.floor(cellOf((z - cz) / (2 * extent) + 0.5));
+    let ix = Math.floor((((src.vertices[o] - cx) / (2 * extent)) + 0.5) * cells);
+    let iy = Math.floor((((src.vertices[o + 1] - cy) / (2 * extent)) + 0.5) * cells);
+    let iz = Math.floor((((src.vertices[o + 2] - cz) / (2 * extent)) + 0.5) * cells);
     if (ix < 0) ix = 0; else if (ix >= cells) ix = cells - 1;
     if (iy < 0) iy = 0; else if (iy >= cells) iy = cells - 1;
     if (iz < 0) iz = 0; else if (iz >= cells) iz = cells - 1;
-    const key = (iz * cells + iy) * cells + ix;
-    let n = map.get(key);
-    if (n === undefined) {
+    cellKey[v] = (iz * cells + iy) * cells + ix;
+  }
+  // Union-find over triangle edges that fall inside one grid cell.
+  const parent = new Int32Array(count).fill(-1);
+  const find = (x: number): number => {
+    let r = x;
+    while (parent[r] !== -1) r = parent[r];
+    while (parent[x] !== -1 && parent[x] !== r) {
+      const next = parent[x];
+      parent[x] = r;
+      x = next;
+    }
+    return r;
+  };
+  const union = (a: number, b: number): void => {
+    const ra = find(a), rb = find(b);
+    if (ra === rb) return;
+    // Keep the lower index as root so the output is deterministic.
+    if (ra < rb) parent[rb] = ra; else parent[ra] = rb;
+  };
+  const tris = src.indices.length / 3;
+  for (let t = 0; t < tris; t++) {
+    const a = src.indices[t * 3];
+    const b = src.indices[t * 3 + 1];
+    const c = src.indices[t * 3 + 2];
+    if (cellKey[a] === cellKey[b]) union(a, b);
+    if (cellKey[b] === cellKey[c]) union(b, c);
+    if (cellKey[a] === cellKey[c]) union(a, c);
+  }
+  // Average position, normal and uv per welded group.
+  const rootToNew = new Int32Array(count).fill(-1);
+  const acc: number[] = []; // 8 sums + 1 count per new vertex
+  for (let v = 0; v < count; v++) {
+    const root = find(v);
+    let n = rootToNew[root];
+    if (n === -1) {
       n = acc.length / 9;
-      map.set(key, n);
+      rootToNew[root] = n;
       for (let k = 0; k < 9; k++) acc.push(0);
     }
-    oldToNew[v] = n;
+    const o = v * VERTEX_FLOATS;
     const a = n * 9;
-    acc[a] += x; acc[a + 1] += y; acc[a + 2] += z;
+    acc[a] += src.vertices[o]; acc[a + 1] += src.vertices[o + 1]; acc[a + 2] += src.vertices[o + 2];
     acc[a + 3] += src.vertices[o + 3]; acc[a + 4] += src.vertices[o + 4]; acc[a + 5] += src.vertices[o + 5];
     acc[a + 6] += src.vertices[o + 6]; acc[a + 7] += src.vertices[o + 7];
     acc[a + 8] += 1;
   }
+  const oldToNew = new Int32Array(count);
+  for (let v = 0; v < count; v++) oldToNew[v] = rootToNew[find(v)];
   const newCount = acc.length / 9;
   const vertices = new Float32Array(newCount * VERTEX_FLOATS);
   for (let n = 0; n < newCount; n++) {
@@ -124,7 +159,6 @@ function simplify(src: LevelMesh, cells: number, bounds: Bounds): LevelMesh {
     vertices[o + 6] = acc[a + 6] * inv;
     vertices[o + 7] = acc[a + 7] * inv;
   }
-  const tris = src.indices.length / 3;
   const indices: number[] = [];
   for (let t = 0; t < tris; t++) {
     const a = oldToNew[src.indices[t * 3]];
@@ -207,8 +241,9 @@ export function buildNaniteMesh(geometry: GeometryData, options: NaniteBuildOpti
     if (!chosen) break;
     const tris = chosen.indices.length / 3;
     if (tris <= 4 || tris >= prevTris) break;
+    // Conservative error: a welded vertex can move by up to about one cell diagonal.
     const cellWorld = (2 * bounds.extent) / cellsUsed;
-    const err = Math.max(levelErrors[l - 1] * 1.5, cellWorld * 0.5);
+    const err = Math.max(levelErrors[l - 1] * 1.5, cellWorld * 0.75);
     levelMeshes.push(chosen);
     levelErrors.push(err);
   }
@@ -319,6 +354,8 @@ export interface NaniteHost {
   readonly drawCameraBind: GPUBindGroup;
   readonly cullPipeline: GPUComputePipeline;
   readonly drawPipeline: GPURenderPipeline;
+  readonly shadowPipeline: GPURenderPipeline;
+  readonly shadowCameraBind: GPUBindGroup;
   /** Pixels per world unit at distance 1 for the current frame. */
   readonly screenScale: () => number;
   readonly remove: (nanite: Nanite) => void;
@@ -337,6 +374,8 @@ export interface NaniteOptions extends NaniteBuildOptions {
   errorThreshold?: number;
   /** Cull and draw while true. Default true. */
   visible?: boolean;
+  /** Flat-color every cluster by its chosen LOD level. Default false. */
+  debugLod?: boolean;
 }
 
 export class Nanite {
@@ -352,14 +391,18 @@ export class Nanite {
   visible = true;
   /** Screen-space error in pixels where a coarser LOD takes over. */
   errorThreshold = 2;
+  /** Color each cluster by its chosen LOD level (green = full detail, then yellow, orange, red, magenta, blue). */
+  debugLod = false;
   private disposed = false;
 
   private readonly queue: GPUQueue;
   private readonly host: NaniteHost;
   private readonly cullPipeline: GPUComputePipeline;
   private readonly drawPipeline: GPURenderPipeline;
+  private readonly shadowPipeline: GPURenderPipeline;
   private readonly cullCameraBind: GPUBindGroup;
   private readonly drawCameraBind: GPUBindGroup;
+  private readonly shadowCameraBind: GPUBindGroup;
   private readonly screenScale: () => number;
   private scaleX = 1;
   private scaleY = 1;
@@ -413,8 +456,10 @@ export class Nanite {
     queue.writeBuffer(this.clustersBuffer, 0, data.clusters);
     this.cullPipeline = host.cullPipeline;
     this.drawPipeline = host.drawPipeline;
+    this.shadowPipeline = host.shadowPipeline;
     this.cullCameraBind = host.cullCameraBind;
     this.drawCameraBind = host.drawCameraBind;
+    this.shadowCameraBind = host.shadowCameraBind;
     this.screenScale = host.screenScale;
     this.host = host;
     this.cullBind = device.createBindGroup({
@@ -460,6 +505,7 @@ export class Nanite {
     f[17] = this.errorThreshold;
     this.paramsU32[18] = this.clusterCount;
     this.paramsU32[19] = this.lodCount;
+    f[28] = this.debugLod ? 1 : 0;
     const queue = this.queue;
     queue.writeBuffer(this.paramsBuffer, 0, this.paramsData);
     queue.writeBuffer(this.argsBuffer, 0, this.argsReset);
@@ -476,6 +522,16 @@ export class Nanite {
     if (this.disposed || !this.visible) return false;
     pass.setPipeline(this.drawPipeline);
     pass.setBindGroup(0, this.drawCameraBind);
+    pass.setBindGroup(1, this.drawBind);
+    pass.drawIndirect(this.argsBuffer, 0);
+    return true;
+  }
+
+  /** Draw visible clusters into the shadow map. Called inside the shadow render pass. */
+  drawShadow(pass: GPURenderPassEncoder): boolean {
+    if (this.disposed || !this.visible) return false;
+    pass.setPipeline(this.shadowPipeline);
+    pass.setBindGroup(0, this.shadowCameraBind);
     pass.setBindGroup(1, this.drawBind);
     pass.drawIndirect(this.argsBuffer, 0);
     return true;
@@ -512,5 +568,6 @@ export class Nanite {
       this.errorThreshold = Math.max(0.01, options.errorThreshold);
     }
     if (options.visible !== undefined) this.visible = !!options.visible;
+    if (options.debugLod !== undefined) this.debugLod = !!options.debugLod;
   }
 }

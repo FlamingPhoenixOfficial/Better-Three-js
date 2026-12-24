@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.6 - 2026-12-24
+
+- Nanite LOD simplification is now seam-aware: vertices weld only along triangle edges inside a grid cell, so hard edges and UV seams survive simplification with their own normals and UVs. LOD error estimates are more conservative.
+- New Nanite `debugLod` option colors each cluster by its chosen LOD level. The docs site Nanite demo has a "LOD colors" toggle.
+- New tests for UV seams, hard edges and the `debugLod` parameter.
+- Nanite objects now cast shadows: a shadow pipeline renders depth for visible clusters into the shadow map, so other geometry receives shadows from them. The shadow pass also runs when only Nanite objects are visible.
+- New test for the Nanite shadow draw.
+
 ## v0.1.5 - 2026-12-24
 
 - Uncapped mode pauses while the browser tab is hidden and resumes when it is visible again, so the docs site does not keep the GPU busy in the background.

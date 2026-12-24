@@ -154,6 +154,8 @@ function hostFor(gpu, removed = []) {
     drawCameraBind: { name: 'draw-camera' },
     cullPipeline: { name: 'cull-pipeline' },
     drawPipeline: { name: 'draw-pipeline' },
+    shadowPipeline: { name: 'shadow-pipeline' },
+    shadowCameraBind: { name: 'shadow-camera' },
     screenScale: () => 700,
     remove: (n) => removed.push(n),
   };
@@ -231,6 +233,152 @@ test('nanite: draw issues one indirect call with storage bindings and dispose cl
   n.simulate(gpu.encoder);
   n.dispose(); // second dispose is a no-op
   assert.equal(removed.length, 1);
+});
+
+// Two adjacent dense grids with separate UV ranges (0..1 and 2..3) so the seam
+// vertices at x = 0 are duplicated with a UV jump.
+function uvSeamPlane(cols = 10, rows = 10) {
+  const verts = [];
+  const idx = [];
+  const addGrid = (x0, x1, u0, u1) => {
+    const base = verts.length / 8;
+    for (let r = 0; r <= rows; r++) {
+      for (let c = 0; c <= cols; c++) {
+        const fx = c / cols;
+        const fz = r / rows;
+        verts.push(x0 + (x1 - x0) * fx, 0, -1 + 2 * fz, 0, 1, 0, u0 + (u1 - u0) * fx, fz);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = base + r * (cols + 1) + c;
+        const b = a + cols + 1;
+        idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+  };
+  addGrid(-1, 0, 0, 1);
+  addGrid(0, 1, 2, 3);
+  return { vertices: new Float32Array(verts), indices: new Uint32Array(idx), radius: Math.SQRT2 };
+}
+
+// Wall (facing +Z) and floor (facing +Y) meeting at a 90 degree hard edge.
+function hardEdgeFold(cols = 10, rows = 10) {
+  const verts = [];
+  const idx = [];
+  const addGrid = (normal, place) => {
+    const base = verts.length / 8;
+    for (let r = 0; r <= rows; r++) {
+      for (let c = 0; c <= cols; c++) {
+        const fx = c / cols, fy = r / rows;
+        const p = place(fx, fy);
+        verts.push(p[0], p[1], p[2], normal[0], normal[1], normal[2], fx, fy);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = base + r * (cols + 1) + c;
+        const b = a + cols + 1;
+        idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+  };
+  // Wall in the XZ plane at y from 0 to 1, facing +Z.
+  addGrid([0, 0, 1], (fx, fy) => [-1 + 2 * fx, fy, 0]);
+  // Floor in the XY plane at y = 0, facing +Y, from z = 0 to 1.
+  addGrid([0, 1, 0], (fx, fy) => [-1 + 2 * fx, 0, fy]);
+  return { vertices: new Float32Array(verts), indices: new Uint32Array(idx), radius: 1.5 };
+}
+
+// Vertices referenced by one LOD level, as { x, y, z, nx, ny, nz, u, v }.
+function levelVertices(data, level) {
+  const out = [];
+  const seen = new Set();
+  for (let c = 0; c < data.clusterCount; c++) {
+    const o = c * 12;
+    const cl = new Uint32Array(data.clusters.buffer, data.clusters.byteOffset + (o + 7) * 4, 1)[0];
+    if (cl !== level) continue;
+    const off = new Uint32Array(data.clusters.buffer, data.clusters.byteOffset + (o + 5) * 4, 1)[0];
+    const cnt = new Uint32Array(data.clusters.buffer, data.clusters.byteOffset + (o + 6) * 4, 1)[0];
+    for (let i = 0; i < cnt; i++) {
+      const vi = data.indices[off + i];
+      if (seen.has(vi)) continue;
+      seen.add(vi);
+      const b = vi * 8;
+      out.push({
+        x: data.vertices[b], y: data.vertices[b + 1], z: data.vertices[b + 2],
+        nx: data.vertices[b + 3], ny: data.vertices[b + 4], nz: data.vertices[b + 5],
+        u: data.vertices[b + 6], v: data.vertices[b + 7],
+      });
+    }
+  }
+  return out;
+}
+
+test('nanite builder: UV seams survive LOD simplification', () => {
+  const data = buildNaniteMesh(uvSeamPlane(), { clusterSize: 64, levels: 2, ratio: 0.5 });
+  assert.equal(data.lodCount, 2);
+  const lv = levelVertices(data, 1);
+  assert.ok(lv.length > 0);
+  // The seam at x = 0 stays split: no welded vertex averages the two islands.
+  const left = lv.filter((p) => p.x <= 0.001);
+  const right = lv.filter((p) => p.x >= -0.001);
+  assert.ok(left.some((p) => p.u > 0.9 && p.u <= 1.0001), 'left island lost its seam UV');
+  assert.ok(right.some((p) => p.u >= 1.9999 && p.u < 2.1), 'right island lost its seam UV');
+  for (const p of lv) {
+    assert.ok(p.u <= 1.0001 || p.u >= 1.9999, `UV averaged across the seam: u=${p.u}`);
+  }
+});
+
+test('nanite builder: hard edges keep separate normals in LOD simplification', () => {
+  const data = buildNaniteMesh(hardEdgeFold(), { clusterSize: 64, levels: 2, ratio: 0.5 });
+  assert.equal(data.lodCount, 2);
+  const lv = levelVertices(data, 1);
+  assert.ok(lv.some((p) => p.ny > 0.9 && Math.abs(p.nz) < 0.1), 'floor normal lost');
+  assert.ok(lv.some((p) => p.nz > 0.9 && Math.abs(p.ny) < 0.1), 'wall normal lost');
+  for (const p of lv) {
+    assert.ok(!(Math.abs(p.ny) > 0.3 && Math.abs(p.nz) > 0.3), `normals blended across the edge: ny=${p.ny} nz=${p.nz}`);
+  }
+});
+
+test('nanite: debugLod flag is packed into the object params', () => {
+  const gpu = fakeGpu();
+  const n = new Nanite(hostFor(gpu), Sphere, { clusterSize: 64, levels: 2 });
+  n.simulate(gpu.encoder);
+  const params = bufferOf(gpu, 'nanite-params');
+  const f = new Float32Array(params.data.buffer, params.data.byteOffset, 32);
+  assert.equal(f[28], 0);
+  n.set({ debugLod: true });
+  n.simulate(gpu.encoder);
+  assert.equal(f[28], 1);
+  assert.equal(n.debugLod, true);
+});
+
+test('nanite: drawShadow renders visible clusters into the shadow map', () => {
+  const gpu = fakeGpu();
+  const n = new Nanite(hostFor(gpu), Sphere, { clusterSize: 64, levels: 2 });
+  const calls = [];
+  const pass = {
+    setPipeline(p) { calls.push(['pipeline', p]); },
+    setBindGroup(i, bg) { calls.push(['bind', i, bg]); },
+    drawIndirect(buffer, offset) { calls.push(['indirect', buffer, offset]); },
+  };
+  assert.equal(n.drawShadow(pass), true);
+  assert.equal(calls[0][1].name, 'shadow-pipeline');
+  assert.deepEqual(calls[1][2], { name: 'shadow-camera' });
+  assert.equal(calls[2][0], 'bind');
+  assert.equal(calls[2][1], 1);
+  assert.equal(calls[2][2].layout.name, 'draw');
+  assert.equal(calls[2][2].entries.length, 5);
+  assert.equal(calls[3][0], 'indirect');
+  assert.equal(calls[3][1].desc.label, 'nanite-args');
+  // Hidden objects skip the shadow pass; dispose stops it too.
+  n.set({ visible: false });
+  assert.equal(n.drawShadow(pass), false);
+  n.set({ visible: true });
+  n.dispose();
+  assert.equal(n.drawShadow(pass), false);
+  assert.equal(calls.length, 4);
 });
 
 test('nanite: defaults work with the built-in sphere mesh', () => {

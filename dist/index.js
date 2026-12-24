@@ -3,24 +3,24 @@ import { MaterialSystem as c, ShaderMaterial as l } from "./materials.js";
 import { AutomaticPostProcessing as u, WGSL_AUTOMATIC_DEPTH_OF_FIELD as d, WGSL_AUTOMATIC_POST_PROCESSING as f } from "./automatic-post-processing.js";
 import { ShaderCompilationError as p, WGSL_MESH_MATERIAL as m, WGSL_PBR_MESH as h, compileWGSL as g, normalizeWGSLSource as _ } from "./shaders.js";
 import { createPbrMeshMaterial as v } from "./pbr.js";
-import { WGSL_BLOOM_COMPOSITE as y, WGSL_BLOOM_THRESHOLD as b, WGSL_DEPTH_OF_FIELD as x, WGSL_GAUSSIAN_BLUR as S, WGSL_SCREEN_SPACE as C, createComputePass as w, createFullscreenPass as ee } from "./post-processing.js";
-import { CompiledRenderGraph as te, RenderGraph as ne } from "./render-graph.js";
-import { WGSL_ENVIRONMENT_PREFILTER as re, WGSL_EQUIRECT_TO_CUBE as ie, createEnvironmentMap as ae } from "./environment.js";
+import { WGSL_BLOOM_COMPOSITE as y, WGSL_BLOOM_THRESHOLD as b, WGSL_DEPTH_OF_FIELD as x, WGSL_GAUSSIAN_BLUR as S, WGSL_SCREEN_SPACE as C, createComputePass as w, createFullscreenPass as T } from "./post-processing.js";
+import { CompiledRenderGraph as E, RenderGraph as D } from "./render-graph.js";
+import { WGSL_ENVIRONMENT_PREFILTER as ee, WGSL_EQUIRECT_TO_CUBE as O, createEnvironmentMap as k } from "./environment.js";
 // src/gpu/device.ts
-var T = class extends Error {
+var A = class extends Error {
 	constructor(e) {
 		super(e), this.name = "WebGPUUnsupportedError";
 	}
 };
-function oe() {
+function te() {
 	return typeof navigator < "u" && "gpu" in navigator && !!navigator.gpu;
 }
-async function se(e) {
-	if (!oe()) throw new T("This browser has no WebGPU. Use a recent Chrome, Edge, Firefox or Safari.");
+async function ne(e) {
+	if (!te()) throw new A("This browser has no WebGPU. Use a recent Chrome, Edge, Firefox or Safari.");
 	let t = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
-	if (!t) throw new T("WebGPU is present, but this device has no usable graphics adapter.");
+	if (!t) throw new A("WebGPU is present, but this device has no usable graphics adapter.");
 	let n = t.features.has("timestamp-query"), r = await t.requestDevice(n ? { requiredFeatures: ["timestamp-query"] } : {}), i = e.getContext("webgpu");
-	if (!i) throw new T("Could not get a WebGPU context from the canvas.");
+	if (!i) throw new A("Could not get a WebGPU context from the canvas.");
 	let a = navigator.gpu.getPreferredCanvasFormat();
 	return i.configure({
 		device: r,
@@ -34,17 +34,17 @@ async function se(e) {
 		timestamps: n
 	};
 }
-function ce(e, t) {
+function re(e, t) {
 	let n = document.createElement("div");
 	n.setAttribute("role", "alert"), n.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:16px/1.5 system-ui,sans-serif;color:#f3f6fb;background:rgba(10,14,22,0.94);z-index:50;white-space:pre-wrap", n.textContent = e;
 	let r = t ?? document.body;
 	return getComputedStyle(r).position === "static" && (r.style.position = "relative"), r.appendChild(n), n;
 }
 // src/core/math.ts
-function E(e, t, n) {
+function j(e, t, n) {
 	return e < t ? t : e > n ? n : e;
 }
-function D(e, t) {
+function M(e, t) {
 	let n = e[0], r = e[1], i = e[2], a = e[3], o = t[0], s = t[1], c = t[2], l = t[3];
 	return [
 		a * o + n * l + r * c - i * s,
@@ -53,14 +53,14 @@ function D(e, t) {
 		a * l - n * o - r * s - i * c
 	];
 }
-function O(e, t, n) {
+function N(e, t, n) {
 	let r = Math.cos(e * .5), i = Math.sin(e * .5), a = Math.cos(t * .5), o = Math.sin(t * .5), s = Math.cos(n * .5), c = Math.sin(n * .5);
-	return D([
+	return M([
 		0,
 		o,
 		0,
 		a
-	], D([
+	], M([
 		i,
 		0,
 		0,
@@ -72,7 +72,7 @@ function O(e, t, n) {
 		s
 	]));
 }
-function k(e, t, n, r) {
+function ie(e, t, n, r) {
 	let i = e[0], a = e[1], o = e[2], s = e[3], c = 2 * (a * r - o * n), l = 2 * (o * t - i * r), u = 2 * (i * n - a * t);
 	return [
 		t + s * c + (a * u - o * l),
@@ -80,19 +80,19 @@ function k(e, t, n, r) {
 		r + s * u + (i * l - a * c)
 	];
 }
-function A(e, t, n, r, i, a, o, s, c, l, u, d) {
+function P(e, t, n, r, i, a, o, s, c, l, u, d) {
 	let f = a + a, p = o + o, m = s + s, h = a * f, g = a * p, _ = a * m, v = o * p, y = o * m, b = s * m, x = c * f, S = c * p, C = c * m;
 	e[t] = (1 - (v + b)) * l, e[t + 1] = (g - C) * u, e[t + 2] = (_ + S) * d, e[t + 3] = n, e[t + 4] = (g + C) * l, e[t + 5] = (1 - (h + b)) * u, e[t + 6] = (y - x) * d, e[t + 7] = r, e[t + 8] = (_ - S) * l, e[t + 9] = (y + x) * u, e[t + 10] = (1 - (h + v)) * d, e[t + 11] = i;
 }
-function j(e, t, n, r) {
+function F(e, t, n, r) {
 	let i = 1 / Math.tan(e * .5), a = /* @__PURE__ */ new Float32Array(16);
 	return a[0] = i / t, a[5] = i, a[10] = r / (n - r), a[11] = -1, a[14] = r * n / (n - r), a;
 }
-function M(e, t, n, r, i, a) {
+function ae(e, t, n, r, i, a) {
 	let o = /* @__PURE__ */ new Float32Array(16);
 	return o[0] = 2 / (t - e), o[5] = 2 / (r - n), o[10] = 1 / (i - a), o[12] = -(t + e) / (t - e), o[13] = -(r + n) / (r - n), o[14] = i / (i - a), o[15] = 1, o;
 }
-function N(e, t, n = [
+function I(e, t, n = [
 	0,
 	1,
 	0
@@ -104,12 +104,12 @@ function N(e, t, n = [
 	let u = c * a - l * i, d = l * r - s * a, f = s * i - c * r, p = /* @__PURE__ */ new Float32Array(16);
 	return p[0] = s, p[1] = u, p[2] = -r, p[3] = 0, p[4] = c, p[5] = d, p[6] = -i, p[7] = 0, p[8] = l, p[9] = f, p[10] = -a, p[11] = 0, p[12] = -(s * e[0] + c * e[1] + l * e[2]), p[13] = -(u * e[0] + d * e[1] + f * e[2]), p[14] = r * e[0] + i * e[1] + a * e[2], p[15] = 1, p;
 }
-function P(e, t) {
+function L(e, t) {
 	let n = /* @__PURE__ */ new Float32Array(16);
 	for (let r = 0; r < 4; r++) for (let i = 0; i < 4; i++) n[r * 4 + i] = e[i] * t[r * 4] + e[4 + i] * t[r * 4 + 1] + e[8 + i] * t[r * 4 + 2] + e[12 + i] * t[r * 4 + 3];
 	return n;
 }
-function F(e, t = /* @__PURE__ */ new Float32Array(24)) {
+function R(e, t = /* @__PURE__ */ new Float32Array(24)) {
 	let n = e[0], r = e[4], i = e[8], a = e[12], o = e[1], s = e[5], c = e[9], l = e[13], u = e[2], d = e[6], f = e[10], p = e[14], m = e[3], h = e[7], g = e[11], _ = e[15], v = [
 		[
 			m + n,
@@ -155,7 +155,7 @@ function F(e, t = /* @__PURE__ */ new Float32Array(24)) {
 	return t;
 }
 // src/core/color.ts
-function I(e) {
+function z(e) {
 	if (typeof e == "number") {
 		let [t, n, r] = function(e) {
 			return [
@@ -179,9 +179,9 @@ function I(e) {
 	];
 }
 // src/render/shaders.ts
-var L = "\nstruct Camera {\n  viewProj: mat4x4f,\n  lightViewProj: mat4x4f,\n  frustum: array<vec4f, 6>,\n  eye: vec4f,\n  lightDir: vec4f,\n  lightColor: vec4f,\n  ambient: vec4f,\n  misc: vec4f,\n  camRight: vec4f,\n  camUp: vec4f,\n  camForward: vec4f,\n};\n", R = "\nstruct Instance {\n  r0: vec4f,\n  r1: vec4f,\n  r2: vec4f,\n  color: vec4f,\n};\n", le = `
-${L}
-${R}
+var B = "\nstruct Camera {\n  viewProj: mat4x4f,\n  lightViewProj: mat4x4f,\n  frustum: array<vec4f, 6>,\n  eye: vec4f,\n  lightDir: vec4f,\n  lightColor: vec4f,\n  ambient: vec4f,\n  misc: vec4f,\n  camRight: vec4f,\n  camUp: vec4f,\n  camForward: vec4f,\n};\n", V = "\nstruct Instance {\n  r0: vec4f,\n  r1: vec4f,\n  r2: vec4f,\n  color: vec4f,\n};\n", oe = `
+${B}
+${V}
 
 struct Params {
   count: u32,
@@ -217,9 +217,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let slot = atomicAdd(&args[1], 1u);
   visible[slot] = i;
 }
-`, ue = `
-${L}
-${R}
+`, se = `
+${B}
+${V}
 
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
@@ -315,9 +315,9 @@ fn fs(in: VOut) -> @location(0) vec4f {
   let color = base.rgb * (sky + diff) + spec;
   return vec4f(color, base.a);
 }
-`, z = "\nstruct Emitter {\n  originSpread: vec4f,\n  velocity: vec4f,\n  gravityDrag: vec4f,\n  lifeSize: vec4f,\n  colorA: vec4f,\n  colorB: vec4f,\n  timing: vec4f,\n  counts: vec4<u32>,\n  motion: vec4f,\n  spawn: vec4f,\n};\n", B = "\nstruct Particle {\n  posLife: vec4f,\n  velMax: vec4f,\n  misc: vec4f,\n};\n", de = `
-${z}
-${B}
+`, H = "\nstruct Emitter {\n  originSpread: vec4f,\n  velocity: vec4f,\n  gravityDrag: vec4f,\n  lifeSize: vec4f,\n  colorA: vec4f,\n  colorB: vec4f,\n  timing: vec4f,\n  counts: vec4<u32>,\n  motion: vec4f,\n  spawn: vec4f,\n};\n", U = "\nstruct Particle {\n  posLife: vec4f,\n  velMax: vec4f,\n  misc: vec4f,\n};\n", ce = `
+${H}
+${U}
 
 @group(0) @binding(0) var<uniform> e: Emitter;
 @group(0) @binding(1) var<storage, read_write> particles: array<Particle>;
@@ -408,10 +408,10 @@ fn simulate(@builtin(global_invocation_id) gid: vec3u) {
   let outSlot = atomicAdd(&args[1], 1u);
   visible[outSlot] = i;
 }
-`, et = `
-${L}
-${z}
+`, le = `
 ${B}
+${H}
+${U}
 
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(1) @binding(0) var<uniform> e: Emitter;
@@ -460,10 +460,10 @@ fn vsParticles(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32)
 fn fsParticles(in: POut) -> @location(0) vec4f {
   return in.color * textureSample(spriteTex, spriteSamp, in.uv);
 }
-`, tt = `
-${L}
-${z}
+`, ue = `
 ${B}
+${H}
+${U}
 
 const BUCKETS: u32 = 2048u;
 
@@ -581,12 +581,12 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
   }
   visible[i] = sorted[i];
 }
-`, V = 48, H = 160, U = 64, W = 2048, G = 256, nt = /* @__PURE__ */ new Uint32Array(1), K = new Uint32Array([
+`, W = 48, G = 160, K = 64, q = 2048, J = 256, de = /* @__PURE__ */ new Uint32Array(1), et = new Uint32Array([
 	6,
 	0,
 	0,
 	0
-]), q = class {
+]), tt = class {
 	host;
 	max;
 	live = 0;
@@ -648,7 +648,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 	counterBuffer;
 	uniformBuffer;
 	readBuffer;
-	uniformData = new ArrayBuffer(H);
+	uniformData = new ArrayBuffer(G);
 	uF32 = new Float32Array(this.uniformData);
 	uU32 = new Uint32Array(this.uniformData);
 	simBind;
@@ -665,9 +665,9 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 		this.device = n, this.texture = t.texture ?? e.glowTexture;
 		let r = !!t.sort;
 		this.sort = r;
-		let i = Math.floor(n.limits.maxStorageBufferBindingSize / V), a = n.limits.maxComputeWorkgroupsPerDimension * U, o = Math.floor(t.max ?? 1e4);
+		let i = Math.floor(n.limits.maxStorageBufferBindingSize / W), a = n.limits.maxComputeWorkgroupsPerDimension * K, o = Math.floor(t.max ?? 1e4);
 		this.max = Math.max(1, Math.min(Number.isFinite(o) ? o : 1e4, i, a)), this.particlesBuffer = n.createBuffer({
-			size: this.max * V,
+			size: this.max * W,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
 		}), this.visibleBuffer = n.createBuffer({
 			size: this.max * 4,
@@ -679,7 +679,7 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 			size: 4,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
 		}), this.uniformBuffer = n.createBuffer({
-			size: H,
+			size: G,
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
 		}), this.readBuffer = n.createBuffer({
 			size: 16,
@@ -708,13 +708,13 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 					resource: { buffer: this.visibleBuffer }
 				}
 			]
-		}), this.drawBind = this.createDrawBind(), n.queue.writeBuffer(this.argsBuffer, 0, K);
+		}), this.drawBind = this.createDrawBind(), n.queue.writeBuffer(this.argsBuffer, 0, et);
 		let s = null, c = null, l = null, u = null;
 		r && (s = n.createBuffer({
 			size: this.max * 4,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC
 		}), c = n.createBuffer({
-			size: W * 4,
+			size: q * 4,
 			usage: GPUBufferUsage.STORAGE
 		}), l = n.createBuffer({
 			size: 8,
@@ -790,11 +790,11 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 		let a = this.uU32;
 		a[28] = r, a[29] = this.max, a[30] = this.frame, a[31] = 0, i[32] = this.spin, i[33] = this.turbulence, i[34] = this.rotationMin, i[35] = this.rotationMax, i[36] = this.shape === "box" ? 1 : this.shape === "cone" ? 2 : 0, i[37] = this.coneAngle;
 		let o = this.device.queue;
-		o.writeBuffer(this.uniformBuffer, 0, this.uniformData), o.writeBuffer(this.counterBuffer, 0, nt), o.writeBuffer(this.argsBuffer, 0, K);
+		o.writeBuffer(this.uniformBuffer, 0, this.uniformData), o.writeBuffer(this.counterBuffer, 0, de), o.writeBuffer(this.argsBuffer, 0, et);
 		let s = e.beginComputePass();
-		if (s.setPipeline(this.host.simPipeline), s.setBindGroup(0, this.simBind), s.dispatchWorkgroups(Math.ceil(this.max / U)), this.sortBind) {
-			let e = this.host, t = Math.ceil(this.max / G);
-			s.setBindGroup(0, this.sortBind), s.setPipeline(e.sortClearPipeline), s.dispatchWorkgroups(Math.ceil(W / G)), s.setPipeline(e.sortRangePipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortCountPipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortScanPipeline), s.dispatchWorkgroups(1), s.setPipeline(e.sortScatterPipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortGatherPipeline), s.dispatchWorkgroups(t);
+		if (s.setPipeline(this.host.simPipeline), s.setBindGroup(0, this.simBind), s.dispatchWorkgroups(Math.ceil(this.max / K)), this.sortBind) {
+			let e = this.host, t = Math.ceil(this.max / J);
+			s.setBindGroup(0, this.sortBind), s.setPipeline(e.sortClearPipeline), s.dispatchWorkgroups(Math.ceil(q / J)), s.setPipeline(e.sortRangePipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortCountPipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortScanPipeline), s.dispatchWorkgroups(1), s.setPipeline(e.sortScatterPipeline), s.dispatchWorkgroups(t), s.setPipeline(e.sortGatherPipeline), s.dispatchWorkgroups(t);
 		}
 		s.end(), n && !this.readBusy && (e.copyBufferToBuffer(this.argsBuffer, 0, this.readBuffer, 0, 16), this.copying = !0);
 	}
@@ -863,11 +863,11 @@ fn sortGather(@builtin(global_invocation_id) gid: vec3u) {
 				this.lifeMin = Math.min(t, n), this.lifeMax = Math.max(t, n);
 			}
 		}
-		e.size !== void 0 && (typeof e.size == "number" ? this.sizeStart = this.sizeEnd = Math.max(0, e.size) : (this.sizeStart = Math.max(0, e.size[0]), this.sizeEnd = Math.max(0, e.size[1]))), e.color !== void 0 && (this.colorA = I(e.color)), e.colorEnd !== void 0 && (this.colorB = I(e.colorEnd)), e.rotation !== void 0 && (typeof e.rotation == "number" ? this.rotationMin = this.rotationMax = e.rotation : (this.rotationMin = Math.min(e.rotation[0], e.rotation[1]), this.rotationMax = Math.max(e.rotation[0], e.rotation[1]))), e.shape !== void 0 && (this.shape = e.shape), e.coneAngle !== void 0 && (this.coneAngle = Math.max(0, Math.min(Math.PI, e.coneAngle))), e.spin !== void 0 && (this.spin = e.spin), e.turbulence !== void 0 && (this.turbulence = Math.max(0, e.turbulence)), e.blend !== void 0 && (this.blend = e.blend === "alpha" ? "alpha" : "add"), e.intensity !== void 0 && (this.intensity = Math.max(0, e.intensity)), e.active !== void 0 && (this.active = !!e.active), e.rate !== void 0 && (this.rate = Math.max(0, e.rate), this.autoRate = !1), this.autoRate && (this.rate = this.max / Math.max(.05, (this.lifeMin + this.lifeMax) * .5));
+		e.size !== void 0 && (typeof e.size == "number" ? this.sizeStart = this.sizeEnd = Math.max(0, e.size) : (this.sizeStart = Math.max(0, e.size[0]), this.sizeEnd = Math.max(0, e.size[1]))), e.color !== void 0 && (this.colorA = z(e.color)), e.colorEnd !== void 0 && (this.colorB = z(e.colorEnd)), e.rotation !== void 0 && (typeof e.rotation == "number" ? this.rotationMin = this.rotationMax = e.rotation : (this.rotationMin = Math.min(e.rotation[0], e.rotation[1]), this.rotationMax = Math.max(e.rotation[0], e.rotation[1]))), e.shape !== void 0 && (this.shape = e.shape), e.coneAngle !== void 0 && (this.coneAngle = Math.max(0, Math.min(Math.PI, e.coneAngle))), e.spin !== void 0 && (this.spin = e.spin), e.turbulence !== void 0 && (this.turbulence = Math.max(0, e.turbulence)), e.blend !== void 0 && (this.blend = e.blend === "alpha" ? "alpha" : "add"), e.intensity !== void 0 && (this.intensity = Math.max(0, e.intensity)), e.active !== void 0 && (this.active = !!e.active), e.rate !== void 0 && (this.rate = Math.max(0, e.rate), this.autoRate = !1), this.autoRate && (this.rate = this.max / Math.max(.05, (this.lifeMin + this.lifeMax) * .5));
 	}
-}, J = "\nstruct Cluster {\n  center: vec3f,\n  radius: f32,\n  error: f32,\n  indexOffset: u32,\n  indexCount: u32,\n  level: u32,\n  pad0: u32,\n  pad1: u32,\n  pad2: u32,\n  pad3: u32,\n};\n\nstruct NaniteParams {\n  r0: vec4f,\n  r1: vec4f,\n  r2: vec4f,\n  color: vec4f,\n  screenScale: f32,\n  errorThreshold: f32,\n  clusterCount: u32,\n  lodCount: u32,\n  lodErrors: array<vec4f, 2>,\n  pad: vec2f,\n};\n", rt = `
-${L}
-${J}
+}, Y = "\nstruct Cluster {\n  center: vec3f,\n  radius: f32,\n  error: f32,\n  indexOffset: u32,\n  indexCount: u32,\n  level: u32,\n  pad0: u32,\n  pad1: u32,\n  pad2: u32,\n  pad3: u32,\n};\n\nstruct NaniteParams {\n  r0: vec4f,\n  r1: vec4f,\n  r2: vec4f,\n  color: vec4f,\n  screenScale: f32,\n  errorThreshold: f32,\n  clusterCount: u32,\n  lodCount: u32,\n  lodErrors: array<vec4f, 2>,\n  debugLod: f32,\n  pad: f32,\n};\n", nt = `
+${B}
+${Y}
 
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(1) @binding(0) var<uniform> obj: NaniteParams;
@@ -907,9 +907,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let slot = atomicAdd(&args[1], 1u);
   visible[slot] = i;
 }
-`, it = `
-${L}
-${J}
+`, rt = `
+${B}
+${Y}
 
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
@@ -927,7 +927,18 @@ struct VOut {
   @location(1) uv: vec2f,
   @location(2) color: vec4f,
   @location(3) worldPos: vec3f,
+  @location(4) debugLod: f32,
+  @location(5) level: f32,
 };
+
+fn lodColor(level: f32) -> vec3f {
+  if (level < 0.5) { return vec3f(0.22, 0.85, 0.35); }
+  if (level < 1.5) { return vec3f(0.95, 0.85, 0.2); }
+  if (level < 2.5) { return vec3f(1.0, 0.55, 0.15); }
+  if (level < 3.5) { return vec3f(0.95, 0.25, 0.3); }
+  if (level < 4.5) { return vec3f(0.75, 0.3, 0.95); }
+  return vec3f(0.2, 0.55, 1.0);
+}
 
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
@@ -940,6 +951,8 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
     out.uv = vec2f(0.0, 0.0);
     out.color = vec4f(0.0);
     out.worldPos = vec3f(0.0);
+    out.debugLod = 0.0;
+    out.level = 0.0;
     return out;
   }
   let base = indices[c.indexOffset + vi] * 8u;
@@ -956,7 +969,22 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
   out.uv = vec2f(vertexData[base + 6u], vertexData[base + 7u]);
   out.color = obj.color;
   out.worldPos = wp.xyz;
+  out.debugLod = obj.debugLod;
+  out.level = f32(c.level);
   return out;
+}
+
+@vertex
+fn vsShadow(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> @builtin(position) vec4f {
+  let c = clusters[visible[ii]];
+  if (vi >= c.indexCount) {
+    return vec4f(2.0, 2.0, 2.0, 1.0);
+  }
+  let base = indices[c.indexOffset + vi] * 8u;
+  let pos = vec3f(vertexData[base], vertexData[base + 1u], vertexData[base + 2u]);
+  let lp = vec4f(pos, 1.0);
+  let wp = vec4f(dot(obj.r0, lp), dot(obj.r1, lp), dot(obj.r2, lp), 1.0);
+  return cam.lightViewProj * wp;
 }
 
 fn shadowFactor(worldPos: vec3f, ndl: f32) -> f32 {
@@ -987,6 +1015,9 @@ fn shadowFactor(worldPos: vec3f, ndl: f32) -> f32 {
 
 @fragment
 fn fs(in: VOut) -> @location(0) vec4f {
+  if (in.debugLod > 0.5) {
+    return vec4f(lodColor(in.level), 1.0);
+  }
   let n = normalize(in.normal);
   let l = normalize(cam.lightDir.xyz);
   let v = normalize(cam.eye.xyz - in.worldPos);
@@ -1001,7 +1032,7 @@ fn fs(in: VOut) -> @location(0) vec4f {
   let color = in.color.rgb * (sky + diff) + spec;
   return vec4f(color, 1.0);
 }
-`, at = 12, ot = 48, Y = 8, st = 128, ct = 64, lt = 6, ut = [
+`, it = 12, at = 48, X = 8, ot = 128, st = 64, ct = 6, lt = [
 	2,
 	3,
 	4,
@@ -1014,9 +1045,9 @@ fn fs(in: VOut) -> @location(0) vec4f {
 	48,
 	64
 ];
-function dt(e) {
+function ut(e) {
 	let t = 1e400, n = 1e400, r = 1e400, i = -1e400, a = -1e400, o = -1e400;
-	for (let s = 0; s < e.length; s += Y) {
+	for (let s = 0; s < e.length; s += X) {
 		let c = e[s], l = e[s + 1], u = e[s + 2];
 		c < t && (t = c), c > i && (i = c), l < n && (n = l), l > a && (a = l), u < r && (r = u), u > o && (o = u);
 	}
@@ -1027,51 +1058,71 @@ function dt(e) {
 		extent: Math.max(i - t, a - n, o - r) * .5 || .5
 	};
 }
-function en(e, t, n) {
-	let { cx: r, cy: i, cz: a, extent: o } = n, s = (e) => e * t, c = new Int32Array(e.vertices.length / Y).fill(-1), l = /* @__PURE__ */ new Map(), u = [], d = e.vertices.length / Y;
-	for (let n = 0; n < d; n++) {
-		let d = n * Y, f = e.vertices[d], p = e.vertices[d + 1], m = e.vertices[d + 2], h = Math.floor(s((f - r) / (2 * o) + .5)), g = Math.floor(s((p - i) / (2 * o) + .5)), _ = Math.floor(s((m - a) / (2 * o) + .5));
-		h < 0 ? h = 0 : h >= t && (h = t - 1), g < 0 ? g = 0 : g >= t && (g = t - 1), _ < 0 ? _ = 0 : _ >= t && (_ = t - 1);
-		let v = (_ * t + g) * t + h, y = l.get(v);
-		if (y === void 0) {
-			y = u.length / 9, l.set(v, y);
-			for (let e = 0; e < 9; e++) u.push(0);
+function dt(e, t, n) {
+	let { cx: r, cy: i, cz: a, extent: o } = n, s = e.vertices.length / X, c = new Int32Array(s);
+	for (let n = 0; n < s; n++) {
+		let s = n * X, l = Math.floor(((e.vertices[s] - r) / (2 * o) + .5) * t), u = Math.floor(((e.vertices[s + 1] - i) / (2 * o) + .5) * t), d = Math.floor(((e.vertices[s + 2] - a) / (2 * o) + .5) * t);
+		l < 0 ? l = 0 : l >= t && (l = t - 1), u < 0 ? u = 0 : u >= t && (u = t - 1), d < 0 ? d = 0 : d >= t && (d = t - 1), c[n] = (d * t + u) * t + l;
+	}
+	let l = new Int32Array(s).fill(-1), u = (e) => {
+		let t = e;
+		for (; l[t] !== -1;) t = l[t];
+		for (; l[e] !== -1 && l[e] !== t;) {
+			let n = l[e];
+			l[e] = t, e = n;
 		}
-		c[n] = y;
-		let b = y * 9;
-		u[b] += f, u[b + 1] += p, u[b + 2] += m, u[b + 3] += e.vertices[d + 3], u[b + 4] += e.vertices[d + 4], u[b + 5] += e.vertices[d + 5], u[b + 6] += e.vertices[d + 6], u[b + 7] += e.vertices[d + 7], u[b + 8] += 1;
+		return t;
+	}, d = (e, t) => {
+		let n = u(e), r = u(t);
+		n !== r && (n < r ? l[r] = n : l[n] = r);
+	}, f = e.indices.length / 3;
+	for (let t = 0; t < f; t++) {
+		let n = e.indices[t * 3], r = e.indices[t * 3 + 1], i = e.indices[t * 3 + 2];
+		c[n] === c[r] && d(n, r), c[r] === c[i] && d(r, i), c[n] === c[i] && d(n, i);
 	}
-	let f = u.length / 9, p = new Float32Array(f * Y);
-	for (let e = 0; e < f; e++) {
-		let t = e * 9, n = 1 / u[t + 8], r = e * Y;
-		p[r] = u[t] * n, p[r + 1] = u[t + 1] * n, p[r + 2] = u[t + 2] * n;
-		let i = u[t + 3], a = u[t + 4], o = u[t + 5], s = Math.hypot(i, a, o) || 1;
-		i /= s, a /= s, o /= s, p[r + 3] = i, p[r + 4] = a, p[r + 5] = o, p[r + 6] = u[t + 6] * n, p[r + 7] = u[t + 7] * n;
+	let p = new Int32Array(s).fill(-1), m = [];
+	for (let t = 0; t < s; t++) {
+		let n = u(t), r = p[n];
+		if (r === -1) {
+			r = m.length / 9, p[n] = r;
+			for (let e = 0; e < 9; e++) m.push(0);
+		}
+		let i = t * X, a = r * 9;
+		m[a] += e.vertices[i], m[a + 1] += e.vertices[i + 1], m[a + 2] += e.vertices[i + 2], m[a + 3] += e.vertices[i + 3], m[a + 4] += e.vertices[i + 4], m[a + 5] += e.vertices[i + 5], m[a + 6] += e.vertices[i + 6], m[a + 7] += e.vertices[i + 7], m[a + 8] += 1;
 	}
-	let m = e.indices.length / 3, h = [];
-	for (let t = 0; t < m; t++) {
-		let n = c[e.indices[t * 3]], r = c[e.indices[t * 3 + 1]], i = c[e.indices[t * 3 + 2]];
-		n !== r && r !== i && n !== i && h.push(n, r, i);
+	let h = new Int32Array(s);
+	for (let e = 0; e < s; e++) h[e] = p[u(e)];
+	let g = m.length / 9, _ = new Float32Array(g * X);
+	for (let e = 0; e < g; e++) {
+		let t = e * 9, n = 1 / m[t + 8], r = e * X;
+		_[r] = m[t] * n, _[r + 1] = m[t + 1] * n, _[r + 2] = m[t + 2] * n;
+		let i = m[t + 3], a = m[t + 4], o = m[t + 5], s = Math.hypot(i, a, o) || 1;
+		i /= s, a /= s, o /= s, _[r + 3] = i, _[r + 4] = a, _[r + 5] = o, _[r + 6] = m[t + 6] * n, _[r + 7] = m[t + 7] * n;
+	}
+	let v = [];
+	for (let t = 0; t < f; t++) {
+		let n = h[e.indices[t * 3]], r = h[e.indices[t * 3 + 1]], i = h[e.indices[t * 3 + 2]];
+		n !== r && r !== i && n !== i && v.push(n, r, i);
 	}
 	return {
-		vertices: p,
-		indices: Uint32Array.from(h)
+		vertices: _,
+		indices: Uint32Array.from(v)
 	};
 }
-function tn(e, t, n) {
+function en(e, t, n) {
 	let r = 0;
 	for (let i = 0; i < 4; i++) r |= (e >> i & 1) << i * 3, r |= (t >> i & 1) << i * 3 + 1, r |= (n >> i & 1) << i * 3 + 2;
 	return r;
 }
-function nn(e, t = {}) {
+function tn(e, t = {}) {
 	let n = Math.floor(t.clusterSize ?? 64);
 	if (!Number.isFinite(n) || n < 8 || n > 256) throw RangeError("Nanite clusterSize must be between 8 and 256.");
-	let r = n, i = Math.max(1, Math.min(lt, Math.floor(t.levels ?? 4))), a = Math.max(.1, Math.min(.9, t.ratio ?? .5)), o = e.vertices, s = e.indices;
-	if (o.length < 24 || o.length % Y !== 0) throw Error("Nanite geometry needs interleaved vertices (8 floats each).");
+	let r = n, i = Math.max(1, Math.min(ct, Math.floor(t.levels ?? 4))), a = Math.max(.1, Math.min(.9, t.ratio ?? .5)), o = e.vertices, s = e.indices;
+	if (o.length < 24 || o.length % X !== 0) throw Error("Nanite geometry needs interleaved vertices (8 floats each).");
 	if (s.length < 3 || s.length % 3 != 0) throw Error("Nanite geometry needs triangle indices (a multiple of 3).");
-	let c = o.length / Y;
+	let c = o.length / X;
 	for (let e = 0; e < s.length; e++) if (s[e] >= c) throw RangeError("Nanite geometry index is out of range.");
-	let l = dt(o), u = s.length / 3, d = [{
+	let l = ut(o), u = s.length / 3, d = [{
 		vertices: o,
 		indices: s
 	}], f = [0];
@@ -1079,15 +1130,15 @@ function nn(e, t = {}) {
 		let t = d[e - 1], n = t.indices.length / 3;
 		if (n <= 8) break;
 		let r = Math.max(4, Math.floor(n * a)), i = null, o = 0, s = -1, c = null, u = 0, p = 1e400;
-		for (let e of ut) {
-			let n = en(t, e, l), a = n.indices.length / 3;
+		for (let e of lt) {
+			let n = dt(t, e, l), a = n.indices.length / 3;
 			if (a !== 0 && (a <= r && a > s && (i = n, o = e, s = a), a > r && a < p && (c = n, u = e, p = a), a >= r && i && s >= r * .6)) break;
 		}
 		let m = i ?? c, h = i ? o : u;
 		if (!m) break;
 		let g = m.indices.length / 3;
 		if (g <= 4 || g >= n) break;
-		let _ = 2 * l.extent / h, v = Math.max(f[e - 1] * 1.5, _ * .5);
+		let _ = 2 * l.extent / h, v = Math.max(f[e - 1] * 1.5, _ * .75);
 		d.push(m), f.push(v);
 	}
 	let p = [], m = [], h = [], g = new Uint32Array(d.length);
@@ -1096,13 +1147,13 @@ function nn(e, t = {}) {
 		g[e] = n;
 		let i = new Uint32Array(n), a = new Float32Array(n * 3);
 		for (let e = 0; e < n; e++) {
-			let n = t.indices[e * 3] * Y, r = t.indices[e * 3 + 1] * Y, o = t.indices[e * 3 + 2] * Y, s = (t.vertices[n] + t.vertices[r] + t.vertices[o]) / 3, c = (t.vertices[n + 1] + t.vertices[r + 1] + t.vertices[o + 1]) / 3, u = (t.vertices[n + 2] + t.vertices[r + 2] + t.vertices[o + 2]) / 3;
+			let n = t.indices[e * 3] * X, r = t.indices[e * 3 + 1] * X, o = t.indices[e * 3 + 2] * X, s = (t.vertices[n] + t.vertices[r] + t.vertices[o]) / 3, c = (t.vertices[n + 1] + t.vertices[r + 1] + t.vertices[o + 1]) / 3, u = (t.vertices[n + 2] + t.vertices[r + 2] + t.vertices[o + 2]) / 3;
 			a[e * 3] = s, a[e * 3 + 1] = c, a[e * 3 + 2] = u;
 			let d = (e, t) => {
 				let n = Math.floor(((e - t) / (2 * l.extent) + .5) * 16);
 				return n < 0 ? 0 : n >= 16 ? 15 : n;
 			};
-			i[e] = tn(d(s, l.cx), d(c, l.cy), d(u, l.cz));
+			i[e] = en(d(s, l.cx), d(c, l.cy), d(u, l.cz));
 		}
 		let o = Array.from({ length: n }, (e, t) => t);
 		o.sort((e, t) => i[e] - i[t] || e - t);
@@ -1114,23 +1165,23 @@ function nn(e, t = {}) {
 				for (let e = 0; e < 3; e++) {
 					let r = t.indices[n * 3 + e], i = c.get(r);
 					if (i === void 0) {
-						i = p.length / Y, c.set(r, i);
-						let e = r * Y;
-						for (let n = 0; n < Y; n++) p.push(t.vertices[e + n]);
+						i = p.length / X, c.set(r, i);
+						let e = r * X;
+						for (let n = 0; n < X; n++) p.push(t.vertices[e + n]);
 					}
 					m.push(i);
 				}
 			}
 			let _ = s - i, v = u / _, y = d / _, b = g / _, x = 0;
 			for (let e of c.values()) {
-				let t = e * Y, n = p[t] - v, r = p[t + 1] - y, i = p[t + 2] - b, a = Math.hypot(n, r, i);
+				let t = e * X, n = p[t] - v, r = p[t + 1] - y, i = p[t + 2] - b, a = Math.hypot(n, r, i);
 				a > x && (x = a);
 			}
 			h.push(v, y, b, x, f[e], l, m.length - l, e, 0, 0, 0, 0);
 		}
 	}
 	let _ = new ArrayBuffer(h.length * 4), v = new Float32Array(_), y = new Uint32Array(_);
-	for (let e = 0; e < h.length; e += at) {
+	for (let e = 0; e < h.length; e += it) {
 		for (let t = 0; t < 5; t++) v[e + t] = h[e + t];
 		for (let t = 5; t < 8; t++) y[e + t] = h[e + t];
 	}
@@ -1141,7 +1192,7 @@ function nn(e, t = {}) {
 		indices: Uint32Array.from(m),
 		clusters: b,
 		lodErrors: x,
-		clusterCount: h.length / at,
+		clusterCount: h.length / it,
 		lodCount: d.length,
 		clusterSize: r,
 		triangles: u,
@@ -1149,7 +1200,7 @@ function nn(e, t = {}) {
 		radius: e.radius
 	};
 }
-var rn = class {
+var nn = class {
 	triangles;
 	clusterCount;
 	lodCount;
@@ -1158,13 +1209,16 @@ var rn = class {
 	radius;
 	visible = !0;
 	errorThreshold = 2;
+	debugLod = !1;
 	disposed = !1;
 	queue;
 	host;
 	cullPipeline;
 	drawPipeline;
+	shadowPipeline;
 	cullCameraBind;
 	drawCameraBind;
+	shadowCameraBind;
 	screenScale;
 	scaleX = 1;
 	scaleY = 1;
@@ -1194,12 +1248,12 @@ var rn = class {
 	paramsBuffer;
 	cullBind;
 	drawBind;
-	paramsData = new ArrayBuffer(st);
+	paramsData = new ArrayBuffer(ot);
 	paramsF32 = new Float32Array(this.paramsData);
 	paramsU32 = new Uint32Array(this.paramsData);
 	argsReset = /* @__PURE__ */ new Uint32Array(5);
 	constructor(e, n, r = {}) {
-		let i = nn(t(n), r);
+		let i = tn(t(n), r);
 		this.triangles = i.triangles, this.clusterCount = i.clusterCount, this.lodCount = i.lodCount, this.lodTriangles = i.lodTriangles, this.clusterSize = i.clusterSize, this.radius = i.radius, this.lodErrors = i.lodErrors;
 		let a = e.device;
 		this.queue = a.queue;
@@ -1214,7 +1268,7 @@ var rn = class {
 			usage: o
 		}), this.clustersBuffer = a.createBuffer({
 			label: "nanite-clusters",
-			size: i.clusterCount * ot,
+			size: i.clusterCount * at,
 			usage: o
 		}), this.visibleBuffer = a.createBuffer({
 			label: "nanite-visible",
@@ -1226,11 +1280,11 @@ var rn = class {
 			usage: o | GPUBufferUsage.INDIRECT
 		}), this.paramsBuffer = a.createBuffer({
 			label: "nanite-params",
-			size: st,
+			size: ot,
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
 		});
 		let s = a.queue;
-		s.writeBuffer(this.verticesBuffer, 0, i.vertices), s.writeBuffer(this.indicesBuffer, 0, i.indices), s.writeBuffer(this.clustersBuffer, 0, i.clusters), this.cullPipeline = e.cullPipeline, this.drawPipeline = e.drawPipeline, this.cullCameraBind = e.cullCameraBind, this.drawCameraBind = e.drawCameraBind, this.screenScale = e.screenScale, this.host = e, this.cullBind = a.createBindGroup({
+		s.writeBuffer(this.verticesBuffer, 0, i.vertices), s.writeBuffer(this.indicesBuffer, 0, i.indices), s.writeBuffer(this.clustersBuffer, 0, i.clusters), this.cullPipeline = e.cullPipeline, this.drawPipeline = e.drawPipeline, this.shadowPipeline = e.shadowPipeline, this.cullCameraBind = e.cullCameraBind, this.drawCameraBind = e.drawCameraBind, this.shadowCameraBind = e.shadowCameraBind, this.screenScale = e.screenScale, this.host = e, this.cullBind = a.createBindGroup({
 			layout: e.cullLayout,
 			entries: [
 				{
@@ -1283,21 +1337,24 @@ var rn = class {
 	}
 	simulate(e) {
 		if (this.disposed || !this.visible) return;
-		let t = this.paramsF32, n = O(this.rot[0], this.rot[1], this.rot[2]);
-		A(t, 0, this.at[0], this.at[1], this.at[2], n[0], n[1], n[2], n[3], this.scaleX, this.scaleY, this.scaleZ), t[12] = this.color[0], t[13] = this.color[1], t[14] = this.color[2], t[15] = this.color[3], t[16] = this.screenScale(), t[17] = this.errorThreshold, this.paramsU32[18] = this.clusterCount, this.paramsU32[19] = this.lodCount;
+		let t = this.paramsF32, n = N(this.rot[0], this.rot[1], this.rot[2]);
+		P(t, 0, this.at[0], this.at[1], this.at[2], n[0], n[1], n[2], n[3], this.scaleX, this.scaleY, this.scaleZ), t[12] = this.color[0], t[13] = this.color[1], t[14] = this.color[2], t[15] = this.color[3], t[16] = this.screenScale(), t[17] = this.errorThreshold, this.paramsU32[18] = this.clusterCount, this.paramsU32[19] = this.lodCount, t[28] = +!!this.debugLod;
 		let r = this.queue;
 		r.writeBuffer(this.paramsBuffer, 0, this.paramsData), r.writeBuffer(this.argsBuffer, 0, this.argsReset);
 		let i = e.beginComputePass();
-		i.setPipeline(this.cullPipeline), i.setBindGroup(0, this.cullCameraBind), i.setBindGroup(1, this.cullBind), i.dispatchWorkgroups(Math.ceil(this.clusterCount / ct)), i.end();
+		i.setPipeline(this.cullPipeline), i.setBindGroup(0, this.cullCameraBind), i.setBindGroup(1, this.cullBind), i.dispatchWorkgroups(Math.ceil(this.clusterCount / st)), i.end();
 	}
 	draw(e) {
 		return this.disposed || !this.visible ? !1 : (e.setPipeline(this.drawPipeline), e.setBindGroup(0, this.drawCameraBind), e.setBindGroup(1, this.drawBind), e.drawIndirect(this.argsBuffer, 0), !0);
+	}
+	drawShadow(e) {
+		return this.disposed || !this.visible ? !1 : (e.setPipeline(this.shadowPipeline), e.setBindGroup(0, this.shadowCameraBind), e.setBindGroup(1, this.drawBind), e.drawIndirect(this.argsBuffer, 0), !0);
 	}
 	dispose() {
 		this.disposed || (this.disposed = !0, this.visible = !1, this.host.remove(this), this.verticesBuffer.destroy(), this.indicesBuffer.destroy(), this.clustersBuffer.destroy(), this.visibleBuffer.destroy(), this.argsBuffer.destroy(), this.paramsBuffer.destroy());
 	}
 	apply(e) {
-		if (e.color !== void 0 && (this.color = I(e.color)), e.at && (this.at = [
+		if (e.color !== void 0 && (this.color = z(e.color)), e.at && (this.at = [
 			e.at[0],
 			e.at[1],
 			e.at[2]
@@ -1311,9 +1368,9 @@ var rn = class {
 				this.scaleX = t, this.scaleY = t, this.scaleZ = t;
 			} else this.scaleX = e.scale[0], this.scaleY = e.scale[1], this.scaleZ = e.scale[2];
 		}
-		e.errorThreshold !== void 0 && (this.errorThreshold = Math.max(.01, e.errorThreshold)), e.visible !== void 0 && (this.visible = !!e.visible);
+		e.errorThreshold !== void 0 && (this.errorThreshold = Math.max(.01, e.errorThreshold)), e.visible !== void 0 && (this.visible = !!e.visible), e.debugLod !== void 0 && (this.debugLod = !!e.debugLod);
 	}
-}, an = 64, on = 512, sn = 2048, X = {
+}, rn = 64, an = 512, on = 2048, Z = {
 	arrayStride: 32,
 	attributes: [
 		{
@@ -1332,7 +1389,7 @@ var rn = class {
 			format: "float32x2"
 		}
 	]
-}, cn = class {
+}, sn = class {
 	device;
 	materials;
 	postProcessing;
@@ -1384,7 +1441,7 @@ var rn = class {
 	queryBusy = !1;
 	gpuSampleCount = 0;
 	cameraBuffer;
-	cameraData = new Float32Array(on / 4);
+	cameraData = new Float32Array(an / 4);
 	cameraCullBind;
 	cameraRenderBind;
 	cameraShadowBind;
@@ -1475,8 +1532,8 @@ var rn = class {
 			addressModeV: "clamp-to-edge"
 		}), this.shadowTexture = t.createTexture({
 			size: [
-				sn,
-				sn,
+				on,
+				on,
 				1
 			],
 			format: "depth32float",
@@ -1486,11 +1543,11 @@ var rn = class {
 			magFilter: "nearest",
 			minFilter: "nearest"
 		}), this.cameraBuffer = t.createBuffer({
-			size: on,
+			size: an,
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
 		});
 		let a = t.createShaderModule({
-			code: le,
+			code: oe,
 			label: "cull"
 		});
 		this.cullPipeline = t.createComputePipeline({
@@ -1502,7 +1559,7 @@ var rn = class {
 			}
 		});
 		let o = t.createShaderModule({
-			code: ue,
+			code: se,
 			label: "main"
 		});
 		this.mainPipeline = t.createRenderPipeline({
@@ -1511,7 +1568,7 @@ var rn = class {
 			vertex: {
 				module: o,
 				entryPoint: "vs",
-				buffers: [X]
+				buffers: [Z]
 			},
 			fragment: {
 				module: o,
@@ -1533,7 +1590,7 @@ var rn = class {
 			vertex: {
 				module: o,
 				entryPoint: "vsShadow",
-				buffers: [X]
+				buffers: [Z]
 			},
 			primitive: {
 				topology: "triangle-list",
@@ -1548,7 +1605,7 @@ var rn = class {
 			}
 		}), this.cullLayout1 = this.cullPipeline.getBindGroupLayout(1), this.renderLayout1 = this.mainPipeline.getBindGroupLayout(1), this.shadowLayout1 = this.shadowPipeline.getBindGroupLayout(1);
 		let s = t.createShaderModule({
-			code: de,
+			code: ce,
 			label: "vfx-sim"
 		});
 		this.vfxSimPipeline = t.createComputePipeline({
@@ -1602,7 +1659,7 @@ var rn = class {
 				resource: { buffer: this.cameraBuffer }
 			}]
 		}), m = t.createShaderModule({
-			code: et,
+			code: le,
 			label: "vfx-draw"
 		}), h = t.createPipelineLayout({
 			label: "vfx",
@@ -1659,7 +1716,7 @@ var rn = class {
 			})
 		};
 		let _ = t.createShaderModule({
-			code: tt,
+			code: ue,
 			label: "vfx-sort"
 		}), v = t.createBindGroupLayout({
 			label: "vfx-sort",
@@ -1739,27 +1796,119 @@ var rn = class {
 			}
 		};
 		let x = t.createShaderModule({
-			code: rt,
+			code: nt,
 			label: "nanite-cull"
-		}), S = t.createComputePipeline({
-			layout: "auto",
+		}), S = t.createShaderModule({
+			code: rt,
+			label: "nanite-draw"
+		}), C = t.createBindGroupLayout({
+			label: "nanite-cull-camera",
+			entries: [{
+				binding: 0,
+				visibility: GPUShaderStage.COMPUTE,
+				buffer: { type: "uniform" }
+			}]
+		}), w = t.createBindGroupLayout({
+			label: "nanite-cull",
+			entries: [
+				{
+					binding: 0,
+					visibility: GPUShaderStage.COMPUTE,
+					buffer: { type: "uniform" }
+				},
+				{
+					binding: 1,
+					visibility: GPUShaderStage.COMPUTE,
+					buffer: { type: "read-only-storage" }
+				},
+				{
+					binding: 2,
+					visibility: GPUShaderStage.COMPUTE,
+					buffer: { type: "storage" }
+				},
+				{
+					binding: 3,
+					visibility: GPUShaderStage.COMPUTE,
+					buffer: { type: "storage" }
+				}
+			]
+		}), T = t.createBindGroupLayout({
+			label: "nanite-draw-camera",
+			entries: [
+				{
+					binding: 0,
+					visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+					buffer: { type: "uniform" }
+				},
+				{
+					binding: 1,
+					visibility: GPUShaderStage.FRAGMENT,
+					texture: { sampleType: "depth" }
+				},
+				{
+					binding: 2,
+					visibility: GPUShaderStage.FRAGMENT,
+					sampler: { type: "comparison" }
+				}
+			]
+		}), E = t.createBindGroupLayout({
+			label: "nanite-shadow-camera",
+			entries: [{
+				binding: 0,
+				visibility: GPUShaderStage.VERTEX,
+				buffer: { type: "uniform" }
+			}]
+		}), D = t.createBindGroupLayout({
+			label: "nanite-draw",
+			entries: [
+				{
+					binding: 0,
+					visibility: GPUShaderStage.VERTEX,
+					buffer: { type: "read-only-storage" }
+				},
+				{
+					binding: 1,
+					visibility: GPUShaderStage.VERTEX,
+					buffer: { type: "read-only-storage" }
+				},
+				{
+					binding: 2,
+					visibility: GPUShaderStage.VERTEX,
+					buffer: { type: "read-only-storage" }
+				},
+				{
+					binding: 3,
+					visibility: GPUShaderStage.VERTEX,
+					buffer: { type: "read-only-storage" }
+				},
+				{
+					binding: 4,
+					visibility: GPUShaderStage.VERTEX,
+					buffer: { type: "uniform" }
+				}
+			]
+		}), ee = t.createComputePipeline({
+			layout: t.createPipelineLayout({
+				label: "nanite-cull",
+				bindGroupLayouts: [C, w]
+			}),
 			label: "nanite-cull",
 			compute: {
 				module: x,
 				entryPoint: "main"
 			}
-		}), C = t.createShaderModule({
-			code: it,
-			label: "nanite-draw"
-		}), w = t.createRenderPipeline({
-			layout: "auto",
+		}), O = t.createRenderPipeline({
+			layout: t.createPipelineLayout({
+				label: "nanite-draw",
+				bindGroupLayouts: [T, D]
+			}),
 			label: "nanite-draw",
 			vertex: {
-				module: C,
+				module: S,
 				entryPoint: "vs"
 			},
 			fragment: {
-				module: C,
+				module: S,
 				entryPoint: "fs",
 				targets: [{ format: e.format }]
 			},
@@ -1772,20 +1921,41 @@ var rn = class {
 				depthWriteEnabled: !0,
 				depthCompare: "less"
 			}
+		}), k = t.createRenderPipeline({
+			layout: t.createPipelineLayout({
+				label: "nanite-shadow",
+				bindGroupLayouts: [E, D]
+			}),
+			label: "nanite-shadow",
+			vertex: {
+				module: S,
+				entryPoint: "vsShadow"
+			},
+			primitive: {
+				topology: "triangle-list",
+				cullMode: "none"
+			},
+			depthStencil: {
+				format: "depth32float",
+				depthWriteEnabled: !0,
+				depthCompare: "less",
+				depthBias: 2,
+				depthBiasSlopeScale: 2
+			}
 		});
 		this.naniteHost = {
 			device: t,
-			cullLayout: S.getBindGroupLayout(1),
-			drawLayout: w.getBindGroupLayout(1),
+			cullLayout: w,
+			drawLayout: D,
 			cullCameraBind: t.createBindGroup({
-				layout: S.getBindGroupLayout(0),
+				layout: C,
 				entries: [{
 					binding: 0,
 					resource: { buffer: this.cameraBuffer }
 				}]
 			}),
 			drawCameraBind: t.createBindGroup({
-				layout: w.getBindGroupLayout(0),
+				layout: T,
 				entries: [
 					{
 						binding: 0,
@@ -1801,8 +1971,16 @@ var rn = class {
 					}
 				]
 			}),
-			cullPipeline: S,
-			drawPipeline: w,
+			cullPipeline: ee,
+			drawPipeline: O,
+			shadowPipeline: k,
+			shadowCameraBind: t.createBindGroup({
+				layout: E,
+				entries: [{
+					binding: 0,
+					resource: { buffer: this.cameraBuffer }
+				}]
+			}),
 			screenScale: () => .5 * Math.max(1, this.height) * this.naniteProjScale,
 			remove: (e) => {
 				let t = this.naniteList.indexOf(e);
@@ -1851,7 +2029,7 @@ var rn = class {
 		return this.materials.create(e);
 	}
 	createMeshMaterial(e) {
-		return this.materials.createMeshMaterial(e, this.mainPipeline.getBindGroupLayout(0), this.renderLayout1, [X]);
+		return this.materials.createMeshMaterial(e, this.mainPipeline.getBindGroupLayout(0), this.renderLayout1, [Z]);
 	}
 	async configurePostProcessing(e = {}) {
 		await this.postProcessing.configure(e), this.sceneColorTexture?.destroy(), this.sceneColorTexture = null, this.sceneColorView = null, this.postProcessing.enabled && this.createSceneColorTarget();
@@ -1873,7 +2051,7 @@ var rn = class {
 			e.direction[1],
 			e.direction[2]
 		]), e.color !== void 0) {
-			let t = I(e.color);
+			let t = z(e.color);
 			this.lightColor = [
 				t[0],
 				t[1],
@@ -1881,7 +2059,7 @@ var rn = class {
 			];
 		}
 		if (e.intensity !== void 0 && (this.lightIntensity = e.intensity), e.ambient !== void 0) {
-			let t = I(e.ambient);
+			let t = z(e.ambient);
 			this.ambient = [
 				t[0],
 				t[1],
@@ -1970,7 +2148,7 @@ var rn = class {
 		e.capacity = n, e.data = new Float32Array(n * 16), e.instanceBuffer?.destroy(), e.visibleBuffer?.destroy(), e.argsBuffer?.destroy(), e.paramsBuffer?.destroy();
 		let r = this.device;
 		e.instanceBuffer = r.createBuffer({
-			size: n * an,
+			size: n * rn,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
 		}), e.visibleBuffer = r.createBuffer({
 			size: n * 4,
@@ -2038,11 +2216,11 @@ var rn = class {
 	writeCamera(e, t, n, r, i) {
 		let a = Math.max(1, this.width) / Math.max(1, this.height);
 		this.cameraNear = r, this.cameraFar = i, this.naniteProjScale = 1 / Math.tan(n * .5);
-		let o = N(e, t), s = P(j(n, a, r, i), o), c = this.cameraData;
+		let o = I(e, t), s = L(F(n, a, r, i), o), c = this.cameraData;
 		c.set(s, 0);
 		let l = this.lightDir[0], u = this.lightDir[1], d = this.lightDir[2], f = Math.hypot(l, u, d) || 1;
 		l /= f, u /= f, d /= f;
-		let p = this.shadowExtent, m = p * 2, h = N([
+		let p = this.shadowExtent, m = p * 2, h = I([
 			t[0] + l * m,
 			t[1] + u * m,
 			t[2] + d * m
@@ -2054,15 +2232,15 @@ var rn = class {
 			0,
 			1,
 			0
-		]), g = M(-p, p, -p, p, .1, m * 2);
-		c.set(P(g, h), 16), F(s, c.subarray(32, 56)), c[56] = e[0], c[57] = e[1], c[58] = e[2], c[59] = 1, c[60] = l, c[61] = u, c[62] = d, c[63] = 0, c[64] = this.lightColor[0], c[65] = this.lightColor[1], c[66] = this.lightColor[2], c[67] = this.lightIntensity, c[68] = this.ambient[0], c[69] = this.ambient[1], c[70] = this.ambient[2], c[71] = 0, c[72] = +!!this.shadows, c[73] = 0, c[74] = 0, c[75] = 0, c[76] = o[0], c[77] = o[4], c[78] = o[8], c[79] = 0, c[80] = o[1], c[81] = o[5], c[82] = o[9], c[83] = 0, c[84] = -o[2], c[85] = -o[6], c[86] = -o[10], c[87] = 0, this.queue.writeBuffer(this.cameraBuffer, 0, c);
+		]), g = ae(-p, p, -p, p, .1, m * 2);
+		c.set(L(g, h), 16), R(s, c.subarray(32, 56)), c[56] = e[0], c[57] = e[1], c[58] = e[2], c[59] = 1, c[60] = l, c[61] = u, c[62] = d, c[63] = 0, c[64] = this.lightColor[0], c[65] = this.lightColor[1], c[66] = this.lightColor[2], c[67] = this.lightIntensity, c[68] = this.ambient[0], c[69] = this.ambient[1], c[70] = this.ambient[2], c[71] = 0, c[72] = +!!this.shadows, c[73] = 0, c[74] = 0, c[75] = 0, c[76] = o[0], c[77] = o[4], c[78] = o[8], c[79] = 0, c[80] = o[1], c[81] = o[5], c[82] = o[9], c[83] = 0, c[84] = -o[2], c[85] = -o[6], c[86] = -o[10], c[87] = 0, this.queue.writeBuffer(this.cameraBuffer, 0, c);
 	}
 	createVfx(e = {}) {
-		let t = new q(this.vfxHost, e);
+		let t = new tt(this.vfxHost, e);
 		return this.vfxList.push(t), t;
 	}
 	createNanite(e, t = {}) {
-		let n = new rn(this.naniteHost, e, t);
+		let n = new nn(this.naniteHost, e, t);
 		return this.naniteList.push(n), n;
 	}
 	get depthTextureResource() {
@@ -2085,29 +2263,34 @@ var rn = class {
 			} } : void 0);
 			e.setPipeline(this.cullPipeline), e.setBindGroup(0, this.cameraCullBind);
 			for (let t of i) e.setBindGroup(1, t.cullBind), e.dispatchWorkgroups(Math.ceil(t.activeCount / 64));
-			if (e.end(), this.shadows) {
-				let e = c.beginRenderPass({
-					colorAttachments: [],
-					depthStencilAttachment: {
-						view: this.shadowView,
-						depthClearValue: 1,
-						depthLoadOp: "clear",
-						depthStoreOp: "store"
-					},
-					...s ? { timestampWrites: {
-						querySet: this.querySet,
-						beginningOfPassWriteIndex: 2,
-						endOfPassWriteIndex: 3
-					} } : {}
-				});
+			e.end();
+		}
+		let l = this.shadows ? this.naniteList.filter((e) => e.visible) : [];
+		if (this.shadows && (i.length > 0 || l.length > 0)) {
+			let e = c.beginRenderPass({
+				colorAttachments: [],
+				depthStencilAttachment: {
+					view: this.shadowView,
+					depthClearValue: 1,
+					depthLoadOp: "clear",
+					depthStoreOp: "store"
+				},
+				...s ? { timestampWrites: {
+					querySet: this.querySet,
+					beginningOfPassWriteIndex: 2,
+					endOfPassWriteIndex: 3
+				} } : {}
+			});
+			if (i.length > 0) {
 				e.setPipeline(this.shadowPipeline), e.setBindGroup(0, this.cameraShadowBind);
 				for (let t of i) e.setBindGroup(1, t.shadowBind), e.setVertexBuffer(0, t.vertexBuffer), e.setIndexBuffer(t.indexBuffer, "uint32"), e.drawIndexedIndirect(t.argsBuffer, 0);
-				e.end();
 			}
+			for (let t of l) t.drawShadow(e);
+			e.end();
 		}
-		let l = n ?? this.gpu.context.getCurrentTexture().createView(), u = this.postProcessing.enabled ? this.sceneColorView : l, d = c.beginRenderPass({
+		let u = n ?? this.gpu.context.getCurrentTexture().createView(), d = this.postProcessing.enabled ? this.sceneColorView : u, f = c.beginRenderPass({
 			colorAttachments: [{
-				view: u,
+				view: d,
 				clearValue: {
 					r: e[0],
 					g: e[1],
@@ -2128,14 +2311,14 @@ var rn = class {
 				beginningOfPassWriteIndex: 4,
 				endOfPassWriteIndex: 5
 			} } : {}
-		}), f = 0;
+		}), p = 0;
 		if (i.length > 0) {
 			let e;
-			for (let t of i) t.material ? (e !== t.material && (t.material.bindMeshState(d, this.cameraRenderBind), e = t.material), t.material.bindMeshBatch(d, t.renderBind)) : (e !== null && (d.setPipeline(this.mainPipeline), d.setBindGroup(0, this.cameraRenderBind), e = null), d.setBindGroup(1, t.renderBind)), d.setVertexBuffer(0, t.vertexBuffer), d.setIndexBuffer(t.indexBuffer, "uint32"), d.drawIndexedIndirect(t.argsBuffer, 0), f++;
+			for (let t of i) t.material ? (e !== t.material && (t.material.bindMeshState(f, this.cameraRenderBind), e = t.material), t.material.bindMeshBatch(f, t.renderBind)) : (e !== null && (f.setPipeline(this.mainPipeline), f.setBindGroup(0, this.cameraRenderBind), e = null), f.setBindGroup(1, t.renderBind)), f.setVertexBuffer(0, t.vertexBuffer), f.setIndexBuffer(t.indexBuffer, "uint32"), f.drawIndexedIndirect(t.argsBuffer, 0), p++;
 		}
-		for (let e of this.naniteList) e.draw(d) && f++;
-		for (let e of this.vfxList) e.draw(d) && f++;
-		d.end(), this.postProcessing.enabled && this.postProcessing.encode(c, this.sceneColorView, l, {
+		for (let e of this.naniteList) e.draw(f) && p++;
+		for (let e of this.vfxList) e.draw(f) && p++;
+		f.end(), this.postProcessing.enabled && this.postProcessing.encode(c, this.sceneColorView, u, {
 			depth: this.depthView,
 			near: this.cameraNear,
 			far: this.cameraFar,
@@ -2153,7 +2336,7 @@ var rn = class {
 				this.queryBusy = !1;
 			});
 		}
-		return this.drawCalls = f, this.cpuMs = performance.now() - r, f;
+		return this.drawCalls = p, this.cpuMs = performance.now() - r, p;
 	}
 	destroy() {
 		for (let e of [...this.vfxList]) e.dispose();
@@ -2161,12 +2344,12 @@ var rn = class {
 		for (let e of this.batches) e.vertexBuffer.destroy(), e.indexBuffer.destroy(), e.instanceBuffer?.destroy(), e.visibleBuffer?.destroy(), e.argsBuffer?.destroy(), e.paramsBuffer?.destroy();
 		this.batches.length = 0, this.batchMap.clear(), this.depthTexture?.destroy(), this.sceneColorTexture?.destroy(), this.postProcessing.destroy(), this.shadowTexture.destroy(), this.cameraBuffer.destroy(), this.white.gpu.destroy(), this.glowTexture.gpu.destroy(), this.querySet?.destroy(), this.queryResolve?.destroy(), this.queryRead?.destroy();
 	}
-}, ln = 256;
-function Z(e, t, n) {
+}, cn = 256;
+function Q(e, t, n) {
 	let r = n(t);
 	return r.set(e.subarray(0, Math.min(e.length, t))), r;
 }
-var un = class {
+var ln = class {
 	renderer;
 	dirty = !0;
 	cap = 0;
@@ -2199,7 +2382,7 @@ var un = class {
 	ws = /* @__PURE__ */ new Float32Array();
 	state = /* @__PURE__ */ new Uint8Array();
 	constructor(e) {
-		this.renderer = e, this.setCapacity(ln);
+		this.renderer = e, this.setCapacity(cn);
 	}
 	get count() {
 		return this.live;
@@ -2234,7 +2417,7 @@ var un = class {
 	}
 	turn(e, t, n = 0, r = 0) {
 		if (!this.alive[e]) return;
-		let i = D(O(n, t, r), [
+		let i = M(N(n, t, r), [
 			this.qx[e],
 			this.qy[e],
 			this.qz[e],
@@ -2284,7 +2467,7 @@ var un = class {
 				let i = t[e];
 				if (!this.alive[i] || !this.visible[i]) continue;
 				let a = r * 16;
-				A(n, a, this.wx[i], this.wy[i], this.wz[i], this.wq[i * 4], this.wq[i * 4 + 1], this.wq[i * 4 + 2], this.wq[i * 4 + 3], this.ws[i * 3], this.ws[i * 3 + 1], this.ws[i * 3 + 2]), n[a + 12] = this.cr[i], n[a + 13] = this.cg[i], n[a + 14] = this.cb[i], n[a + 15] = this.ca[i], r++;
+				P(n, a, this.wx[i], this.wy[i], this.wz[i], this.wq[i * 4], this.wq[i * 4 + 1], this.wq[i * 4 + 2], this.wq[i * 4 + 3], this.ws[i * 3], this.ws[i * 3 + 1], this.ws[i * 3 + 2]), n[a + 12] = this.cr[i], n[a + 13] = this.cg[i], n[a + 14] = this.cb[i], n[a + 15] = this.ca[i], r++;
 			}
 			this.renderer.uploadBatch(e, r);
 		}
@@ -2306,9 +2489,9 @@ var un = class {
 				this.wq[f * 4 + 1],
 				this.wq[f * 4 + 2],
 				this.wq[f * 4 + 3]
-			], t = this.ws[f * 3], p = this.ws[f * 3 + 1], m = this.ws[f * 3 + 2], h = k(e, n * t, r * p, i * m);
+			], t = this.ws[f * 3], p = this.ws[f * 3 + 1], m = this.ws[f * 3 + 2], h = ie(e, n * t, r * p, i * m);
 			n = this.wx[f] + h[0], r = this.wy[f] + h[1], i = this.wz[f] + h[2];
-			let g = D(e, [
+			let g = M(e, [
 				a,
 				o,
 				s,
@@ -2329,13 +2512,13 @@ var un = class {
 	}
 	applyOptions(e, t, n) {
 		if (t.at && (this.px[e] = t.at[0], this.py[e] = t.at[1], this.pz[e] = t.at[2]), t.rot) {
-			let n = O(t.rot[0], t.rot[1], t.rot[2]);
+			let n = N(t.rot[0], t.rot[1], t.rot[2]);
 			this.qx[e] = n[0], this.qy[e] = n[1], this.qz[e] = n[2], this.qw[e] = n[3];
 		}
 		t.scale !== void 0 && (typeof t.scale == "number" ? this.sx[e] = this.sy[e] = this.sz[e] = t.scale : (this.sx[e] = t.scale[0], this.sy[e] = t.scale[1], this.sz[e] = t.scale[2]));
 		let r = t.color ?? n;
 		if (r !== void 0) {
-			let t = I(r);
+			let t = z(r);
 			this.cr[e] = t[0], this.cg[e] = t[1], this.cb[e] = t[2], this.ca[e] = t[3];
 		}
 		if (t.visible !== void 0 && (this.visible[e] = +!!t.visible), t.parent !== void 0) {
@@ -2347,9 +2530,9 @@ var un = class {
 		this.px[e] = 0, this.py[e] = 0, this.pz[e] = 0, this.qx[e] = 0, this.qy[e] = 0, this.qz[e] = 0, this.qw[e] = 1, this.sx[e] = 1, this.sy[e] = 1, this.sz[e] = 1, this.cr[e] = 1, this.cg[e] = 1, this.cb[e] = 1, this.ca[e] = 1, this.parent[e] = -1, this.visible[e] = 1, this.alive[e] = 0, this.batchId[e] = -1, this.slot[e] = -1;
 	}
 	setCapacity(e) {
-		this.cap = e, this.px = Z(this.px, e, (e) => new Float32Array(e)), this.py = Z(this.py, e, (e) => new Float32Array(e)), this.pz = Z(this.pz, e, (e) => new Float32Array(e)), this.qx = Z(this.qx, e, (e) => new Float32Array(e)), this.qy = Z(this.qy, e, (e) => new Float32Array(e)), this.qz = Z(this.qz, e, (e) => new Float32Array(e)), this.qw = Z(this.qw, e, (e) => new Float32Array(e)), this.sx = Z(this.sx, e, (e) => new Float32Array(e)), this.sy = Z(this.sy, e, (e) => new Float32Array(e)), this.sz = Z(this.sz, e, (e) => new Float32Array(e)), this.cr = Z(this.cr, e, (e) => new Float32Array(e)), this.cg = Z(this.cg, e, (e) => new Float32Array(e)), this.cb = Z(this.cb, e, (e) => new Float32Array(e)), this.ca = Z(this.ca, e, (e) => new Float32Array(e)), this.parent = Z(this.parent, e, (e) => new Int32Array(e)), this.visible = Z(this.visible, e, (e) => new Uint8Array(e)), this.alive = Z(this.alive, e, (e) => new Uint8Array(e)), this.batchId = Z(this.batchId, e, (e) => new Int32Array(e)), this.slot = Z(this.slot, e, (e) => new Int32Array(e)), this.wx = Z(this.wx, e, (e) => new Float32Array(e)), this.wy = Z(this.wy, e, (e) => new Float32Array(e)), this.wz = Z(this.wz, e, (e) => new Float32Array(e)), this.wq = Z(this.wq, e * 4, (e) => new Float32Array(e)), this.ws = Z(this.ws, e * 3, (e) => new Float32Array(e)), this.state = Z(this.state, e, (e) => new Uint8Array(e));
+		this.cap = e, this.px = Q(this.px, e, (e) => new Float32Array(e)), this.py = Q(this.py, e, (e) => new Float32Array(e)), this.pz = Q(this.pz, e, (e) => new Float32Array(e)), this.qx = Q(this.qx, e, (e) => new Float32Array(e)), this.qy = Q(this.qy, e, (e) => new Float32Array(e)), this.qz = Q(this.qz, e, (e) => new Float32Array(e)), this.qw = Q(this.qw, e, (e) => new Float32Array(e)), this.sx = Q(this.sx, e, (e) => new Float32Array(e)), this.sy = Q(this.sy, e, (e) => new Float32Array(e)), this.sz = Q(this.sz, e, (e) => new Float32Array(e)), this.cr = Q(this.cr, e, (e) => new Float32Array(e)), this.cg = Q(this.cg, e, (e) => new Float32Array(e)), this.cb = Q(this.cb, e, (e) => new Float32Array(e)), this.ca = Q(this.ca, e, (e) => new Float32Array(e)), this.parent = Q(this.parent, e, (e) => new Int32Array(e)), this.visible = Q(this.visible, e, (e) => new Uint8Array(e)), this.alive = Q(this.alive, e, (e) => new Uint8Array(e)), this.batchId = Q(this.batchId, e, (e) => new Int32Array(e)), this.slot = Q(this.slot, e, (e) => new Int32Array(e)), this.wx = Q(this.wx, e, (e) => new Float32Array(e)), this.wy = Q(this.wy, e, (e) => new Float32Array(e)), this.wz = Q(this.wz, e, (e) => new Float32Array(e)), this.wq = Q(this.wq, e * 4, (e) => new Float32Array(e)), this.ws = Q(this.ws, e * 3, (e) => new Float32Array(e)), this.state = Q(this.state, e, (e) => new Uint8Array(e));
 	}
-}, dn = class {
+}, un = class {
 	world;
 	rig;
 	constructor(e) {
@@ -2453,11 +2636,11 @@ var un = class {
 			]
 		};
 	}
-}, er = .15, tr = 56;
-function Q(e) {
-	return Math.abs(e) < er ? 0 : (e - Math.sign(e) * er) / .85;
+}, dn = .15, er = 56;
+function $(e) {
+	return Math.abs(e) < dn ? 0 : (e - Math.sign(e) * dn) / .85;
 }
-var nr = class {
+var tr = class {
 	move = {
 		x: 0,
 		y: 0
@@ -2533,7 +2716,7 @@ var nr = class {
 			t.pointerType === "touch" ? r < e.getBoundingClientRect().width * .45 ? (this.touchJoyId = t.pointerId, this.joyOx = r, this.joyOy = i) : (this.touchLookId = t.pointerId, this.lookX = r, this.lookY = i) : (this.mouseDown = !0, this.pointer.down = !0, this.pointer.pressed = !0);
 		}), t(e, "pointermove", (e) => {
 			let [t, r] = n(e);
-			this.pointer.x = t, this.pointer.y = r, e.pointerType === "touch" ? e.pointerId === this.touchJoyId ? (this.joy.x = E((t - this.joyOx) / tr, -1, 1), this.joy.y = E(-(r - this.joyOy) / tr, -1, 1)) : e.pointerId === this.touchLookId && (this.lookAccum.x += (t - this.lookX) * 1.4, this.lookAccum.y += (r - this.lookY) * 1.4, this.lookX = t, this.lookY = r) : this.mouseDown && (this.lookAccum.x += e.movementX, this.lookAccum.y += e.movementY);
+			this.pointer.x = t, this.pointer.y = r, e.pointerType === "touch" ? e.pointerId === this.touchJoyId ? (this.joy.x = j((t - this.joyOx) / er, -1, 1), this.joy.y = j(-(r - this.joyOy) / er, -1, 1)) : e.pointerId === this.touchLookId && (this.lookAccum.x += (t - this.lookX) * 1.4, this.lookAccum.y += (r - this.lookY) * 1.4, this.lookX = t, this.lookY = r) : this.mouseDown && (this.lookAccum.x += e.movementX, this.lookAccum.y += e.movementY);
 		});
 		let r = (e) => {
 			e.pointerType === "touch" ? e.pointerId === this.touchJoyId ? (this.touchJoyId = -1, this.joy.x = 0, this.joy.y = 0) : e.pointerId === this.touchLookId && (this.touchLookId = -1) : (this.mouseDown = !1, this.pointer.down = !1);
@@ -2553,9 +2736,9 @@ var nr = class {
 	}
 	update(e) {
 		let t = typeof navigator < "u" && navigator.getGamepads ? navigator.getGamepads() : [], n = t ? Array.from(t).find((e) => e && e.connected) : void 0;
-		n ? (this.gamepad.connected = !0, this.gamepad.x = Q(n.axes[0] ?? 0), this.gamepad.y = -Q(n.axes[1] ?? 0), this.gamepad.lookX = Q(n.axes[2] ?? 0), this.gamepad.lookY = Q(n.axes[3] ?? 0), this.gamepad.a = !!n.buttons[0]?.pressed, this.gamepad.b = !!n.buttons[1]?.pressed) : (this.gamepad.connected = !1, this.gamepad.x = this.gamepad.y = 0, this.gamepad.lookX = this.gamepad.lookY = 0, this.gamepad.a = this.gamepad.b = !1);
+		n ? (this.gamepad.connected = !0, this.gamepad.x = $(n.axes[0] ?? 0), this.gamepad.y = -$(n.axes[1] ?? 0), this.gamepad.lookX = $(n.axes[2] ?? 0), this.gamepad.lookY = $(n.axes[3] ?? 0), this.gamepad.a = !!n.buttons[0]?.pressed, this.gamepad.b = !!n.buttons[1]?.pressed) : (this.gamepad.connected = !1, this.gamepad.x = this.gamepad.y = 0, this.gamepad.lookX = this.gamepad.lookY = 0, this.gamepad.a = this.gamepad.b = !1);
 		let r = (this.down("KeyD") || this.down("ArrowRight") ? 1 : 0) - (this.down("KeyA") || this.down("ArrowLeft") ? 1 : 0), i = (this.down("KeyW") || this.down("ArrowUp") ? 1 : 0) - (this.down("KeyS") || this.down("ArrowDown") ? 1 : 0);
-		this.move.x = E(r + this.joy.x + this.gamepad.x, -1, 1), this.move.y = E(i + this.joy.y + this.gamepad.y, -1, 1), this.look.x = this.lookAccum.x + this.gamepad.lookX * e * 700, this.look.y = this.lookAccum.y + this.gamepad.lookY * e * 700, this.wheel = this.wheelAccum;
+		this.move.x = j(r + this.joy.x + this.gamepad.x, -1, 1), this.move.y = j(i + this.joy.y + this.gamepad.y, -1, 1), this.look.x = this.lookAccum.x + this.gamepad.lookX * e * 700, this.look.y = this.lookAccum.y + this.gamepad.lookY * e * 700, this.wheel = this.wheelAccum;
 	}
 	endStep() {
 		this.lookAccum.x = 0, this.lookAccum.y = 0, this.wheelAccum = 0, this.pressedKeys.clear(), this.pointer.pressed = !1;
@@ -2564,7 +2747,7 @@ var nr = class {
 		for (let e of this.cleanup) e();
 		this.cleanup = [];
 	}
-}, rr = class {
+}, nr = class {
 	fps = 0;
 	frameMs = 0;
 	objects = 0;
@@ -2612,7 +2795,7 @@ var nr = class {
 	dispose() {
 		this.el?.remove(), this.el = null, this.visible = !1;
 	}
-}, ir = class {
+}, rr = class {
 	update;
 	render;
 	step;
@@ -2676,7 +2859,7 @@ var nr = class {
 		for (; this.acc >= this.step && n < 8;) this.update(this.step), this.acc -= this.step, n++;
 		n === 8 && (this.acc = 0), this.render(t);
 	}
-}, $ = class {
+}, ir = class {
 	canvas;
 	world;
 	renderer;
@@ -2703,7 +2886,7 @@ var nr = class {
 	lastAttrH = 0;
 	cssLocked = !1;
 	constructor(e, t, n = {}, r = !1) {
-		this.canvas = t, this.ownsCanvas = r, this.renderer = new cn(e), this.world = new un(this.renderer), this.cameras = new dn(this.world), n.fov !== void 0 && (this.cameras.rig.fov = n.fov), n.background !== void 0 && this.background(n.background), this.input = new nr(t), this.stats = new rr(), this.pixelRatio = n.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2), this.loop = new ir((e) => this.update(e), (e) => this.frame(e), n.fixedStep ?? 1 / 60, {
+		this.canvas = t, this.ownsCanvas = r, this.renderer = new sn(e), this.world = new ln(this.renderer), this.cameras = new un(this.world), n.fov !== void 0 && (this.cameras.rig.fov = n.fov), n.background !== void 0 && this.background(n.background), this.input = new tr(t), this.stats = new nr(), this.pixelRatio = n.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2), this.loop = new rr((e) => this.update(e), (e) => this.frame(e), n.fixedStep ?? 1 / 60, {
 			uncapped: n.uncapped ?? !1,
 			wait: () => this.renderer.device.queue.onSubmittedWorkDone()
 		});
@@ -2718,7 +2901,7 @@ var nr = class {
 		};
 	}
 	background(e) {
-		this.clear = I(e);
+		this.clear = z(e);
 	}
 	light(e) {
 		this.renderer.setLight(e);
@@ -2777,8 +2960,8 @@ async function ar(e = {}) {
 		if (!(n instanceof HTMLCanvasElement)) throw Error(`Canvas not found: ${e.canvas}`);
 		t = n;
 	} else t = document.createElement("canvas"), t.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;display:block;", document.body.appendChild(t), n = !0;
-	return new $(await se(t), t, e, n);
+	return new ir(await ne(t), t, e, n);
 }
-export { u as AutomaticPostProcessing, dn as Cameras, te as CompiledRenderGraph, n as Cube, $ as Game, c as MaterialSystem, rn as Nanite, e as Plane, ne as RenderGraph, p as ShaderCompilationError, l as ShaderMaterial, i as Sphere, q as Vfx, d as WGSL_AUTOMATIC_DEPTH_OF_FIELD, f as WGSL_AUTOMATIC_POST_PROCESSING, y as WGSL_BLOOM_COMPOSITE, b as WGSL_BLOOM_THRESHOLD, x as WGSL_DEPTH_OF_FIELD, re as WGSL_ENVIRONMENT_PREFILTER, ie as WGSL_EQUIRECT_TO_CUBE, S as WGSL_GAUSSIAN_BLUR, m as WGSL_MESH_MATERIAL, h as WGSL_PBR_MESH, C as WGSL_SCREEN_SPACE, T as WebGPUUnsupportedError, un as World, nn as buildNaniteMesh, E as clamp, g as compileWGSL, w as createComputePass, ae as createEnvironmentMap, ee as createFullscreenPass, ar as createGame, o as createMesh, v as createPbrMeshMaterial, F as frustumPlanes, oe as hasWebGPU, s as loadGLTF, N as mat4LookAt, P as mat4Multiply, M as mat4Ortho, j as mat4Perspective, _ as normalizeWGSLSource, r as parseGLTF, O as quatFromEuler, D as quatMul, k as quatRotate, ce as showErrorScreen, a as toModel };
+export { u as AutomaticPostProcessing, un as Cameras, E as CompiledRenderGraph, n as Cube, ir as Game, c as MaterialSystem, nn as Nanite, e as Plane, D as RenderGraph, p as ShaderCompilationError, l as ShaderMaterial, i as Sphere, tt as Vfx, d as WGSL_AUTOMATIC_DEPTH_OF_FIELD, f as WGSL_AUTOMATIC_POST_PROCESSING, y as WGSL_BLOOM_COMPOSITE, b as WGSL_BLOOM_THRESHOLD, x as WGSL_DEPTH_OF_FIELD, ee as WGSL_ENVIRONMENT_PREFILTER, O as WGSL_EQUIRECT_TO_CUBE, S as WGSL_GAUSSIAN_BLUR, m as WGSL_MESH_MATERIAL, h as WGSL_PBR_MESH, C as WGSL_SCREEN_SPACE, A as WebGPUUnsupportedError, ln as World, tn as buildNaniteMesh, j as clamp, g as compileWGSL, w as createComputePass, k as createEnvironmentMap, T as createFullscreenPass, ar as createGame, o as createMesh, v as createPbrMeshMaterial, R as frustumPlanes, te as hasWebGPU, s as loadGLTF, I as mat4LookAt, L as mat4Multiply, ae as mat4Ortho, F as mat4Perspective, _ as normalizeWGSLSource, r as parseGLTF, N as quatFromEuler, M as quatMul, ie as quatRotate, re as showErrorScreen, a as toModel };
 
 //# sourceMappingURL=index.js.map

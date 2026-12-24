@@ -362,31 +362,80 @@ export class Renderer {
     };
 
     // Nanite-style virtual geometry: GPU cluster culling + LOD pick + one indirect draw.
+    // Explicit layouts so the draw and shadow pipelines share the same group 1 bind group.
     const naniteCullModule = device.createShaderModule({ code: NANITE_CULL_WGSL, label: 'nanite-cull' });
+    const naniteDrawModule = device.createShaderModule({ code: NANITE_DRAW_WGSL, label: 'nanite-draw' });
+    const naniteCullCamLayout = device.createBindGroupLayout({
+      label: 'nanite-cull-camera',
+      entries: [{ binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } }],
+    });
+    const naniteCullLayout = device.createBindGroupLayout({
+      label: 'nanite-cull',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      ],
+    });
+    const naniteDrawCamLayout = device.createBindGroupLayout({
+      label: 'nanite-draw-camera',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
+      ],
+    });
+    const naniteShadowCamLayout = device.createBindGroupLayout({
+      label: 'nanite-shadow-camera',
+      entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } }],
+    });
+    const naniteDrawLayout = device.createBindGroupLayout({
+      label: 'nanite-draw',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 3, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 4, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+      ],
+    });
     const naniteCullPipeline = device.createComputePipeline({
-      layout: 'auto',
+      layout: device.createPipelineLayout({ label: 'nanite-cull', bindGroupLayouts: [naniteCullCamLayout, naniteCullLayout] }),
       label: 'nanite-cull',
       compute: { module: naniteCullModule, entryPoint: 'main' },
     });
-    const naniteDrawModule = device.createShaderModule({ code: NANITE_DRAW_WGSL, label: 'nanite-draw' });
     const naniteDrawPipeline = device.createRenderPipeline({
-      layout: 'auto',
+      layout: device.createPipelineLayout({ label: 'nanite-draw', bindGroupLayouts: [naniteDrawCamLayout, naniteDrawLayout] }),
       label: 'nanite-draw',
       vertex: { module: naniteDrawModule, entryPoint: 'vs' },
       fragment: { module: naniteDrawModule, entryPoint: 'fs', targets: [{ format: gpu.format }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
       depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
     });
+    const naniteShadowPipeline = device.createRenderPipeline({
+      layout: device.createPipelineLayout({ label: 'nanite-shadow', bindGroupLayouts: [naniteShadowCamLayout, naniteDrawLayout] }),
+      label: 'nanite-shadow',
+      vertex: { module: naniteDrawModule, entryPoint: 'vsShadow' },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: {
+        format: 'depth32float',
+        depthWriteEnabled: true,
+        depthCompare: 'less',
+        depthBias: 2,
+        depthBiasSlopeScale: 2.0,
+      },
+    });
     this.naniteHost = {
       device,
-      cullLayout: naniteCullPipeline.getBindGroupLayout(1),
-      drawLayout: naniteDrawPipeline.getBindGroupLayout(1),
+      cullLayout: naniteCullLayout,
+      drawLayout: naniteDrawLayout,
       cullCameraBind: device.createBindGroup({
-        layout: naniteCullPipeline.getBindGroupLayout(0),
+        layout: naniteCullCamLayout,
         entries: [{ binding: 0, resource: { buffer: this.cameraBuffer } }],
       }),
       drawCameraBind: device.createBindGroup({
-        layout: naniteDrawPipeline.getBindGroupLayout(0),
+        layout: naniteDrawCamLayout,
         entries: [
           { binding: 0, resource: { buffer: this.cameraBuffer } },
           { binding: 1, resource: this.shadowView },
@@ -395,6 +444,11 @@ export class Renderer {
       }),
       cullPipeline: naniteCullPipeline,
       drawPipeline: naniteDrawPipeline,
+      shadowPipeline: naniteShadowPipeline,
+      shadowCameraBind: device.createBindGroup({
+        layout: naniteShadowCamLayout,
+        entries: [{ binding: 0, resource: { buffer: this.cameraBuffer } }],
+      }),
       screenScale: () => 0.5 * Math.max(1, this.height) * this.naniteProjScale,
       remove: (nanite) => {
         const i = this.naniteList.indexOf(nanite);
@@ -744,24 +798,28 @@ export class Renderer {
         cpass.dispatchWorkgroups(Math.ceil(b.activeCount / 64));
       }
       cpass.end();
+    }
 
-      if (this.shadows) {
-        const spass = enc.beginRenderPass({
-          colorAttachments: [],
-          depthStencilAttachment: {
-            view: this.shadowView,
-            depthClearValue: 1,
-            depthLoadOp: 'clear',
-            depthStoreOp: 'store',
+    // Shadow map: batches, then Nanite clusters. Runs even when only Nanite is visible.
+    const shadowNanite = this.shadows ? this.naniteList.filter((n) => n.visible) : [];
+    if (this.shadows && (active.length > 0 || shadowNanite.length > 0)) {
+      const spass = enc.beginRenderPass({
+        colorAttachments: [],
+        depthStencilAttachment: {
+          view: this.shadowView,
+          depthClearValue: 1,
+          depthLoadOp: 'clear',
+          depthStoreOp: 'store',
+        },
+        ...(timedShadow ? {
+          timestampWrites: {
+            querySet: this.querySet!,
+            beginningOfPassWriteIndex: 2,
+            endOfPassWriteIndex: 3,
           },
-          ...(timedShadow ? {
-            timestampWrites: {
-              querySet: this.querySet!,
-              beginningOfPassWriteIndex: 2,
-              endOfPassWriteIndex: 3,
-            },
-          } : {}),
-        });
+        } : {}),
+      });
+      if (active.length > 0) {
         spass.setPipeline(this.shadowPipeline);
         spass.setBindGroup(0, this.cameraShadowBind);
         for (const b of active) {
@@ -770,8 +828,9 @@ export class Renderer {
           spass.setIndexBuffer(b.indexBuffer, 'uint32');
           spass.drawIndexedIndirect(b.argsBuffer!, 0);
         }
-        spass.end();
       }
+      for (const n of shadowNanite) n.drawShadow(spass);
+      spass.end();
     }
 
     const outputView = targetView ?? this.gpu.context.getCurrentTexture().createView();

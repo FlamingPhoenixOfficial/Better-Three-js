@@ -13,6 +13,7 @@ const canvas = document.getElementById('view') as HTMLCanvasElement;
 const stage = document.getElementById('stage') as HTMLElement;
 const hintEl = document.getElementById('hint') as HTMLElement;
 const hud = document.getElementById('hud') as HTMLElement;
+const lodToggle = document.getElementById('lod-toggle') as HTMLButtonElement | null;
 const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.tab'));
 const base = import.meta.env.BASE_URL;
 
@@ -27,6 +28,11 @@ function resetScene(): void {
   game.world.clear();
   game.stats.hide();
   hud.textContent = '';
+  if (lodToggle) {
+    lodToggle.hidden = true;
+    lodToggle.classList.remove('active');
+    lodToggle.onclick = null;
+  }
   game.background(0x0e1420);
   game.light({
     direction: [0.5, 1, 0.4],
@@ -250,6 +256,17 @@ function demoNanite(): void {
     at: [0, 1.45, 0], color: 0xff8a3d, clusterSize: 48, levels: 4, ratio: 0.5, errorThreshold: 6,
   });
   cleanup.push(() => shell.dispose());
+  if (lodToggle) {
+    lodToggle.hidden = false;
+    lodToggle.textContent = 'LOD colors: off';
+    lodToggle.onclick = () => {
+      lodToggle.blur();
+      const on = !shell.debugLod;
+      shell.set({ debugLod: on });
+      lodToggle.textContent = on ? 'LOD colors: on' : 'LOD colors: off';
+      lodToggle.classList.toggle('active', on);
+    };
+  }
   hud.textContent = `${shell.triangles.toLocaleString()} triangles · ${shell.clusterCount} clusters · ${shell.lodCount} LODs · 1 draw`;
   const rig = game.cameras.thirdPerson([0, 1.45, 0], { distance: 6.5, height: 1.2, yaw: 0.65, pitch: 0.32 });
   cleanup.push(orbit(rig));
@@ -380,7 +397,7 @@ const demos: Record<string, { hint: string; run: () => void | Promise<void> }> =
     run: demoPost,
   },
   nanite: {
-    hint: 'Nanite-style virtual geometry: 37,632 triangles split into cluster LODs. A compute shader culls clusters and picks the LOD on the GPU, then one indirect draw paints them. The camera moves in and out to show LOD switches. Drag to look around.',
+    hint: 'Nanite-style virtual geometry: 37,632 triangles split into cluster LODs with seams and hard edges kept. A compute shader culls clusters and picks the LOD on the GPU, then one indirect draw paints them. The camera moves in and out to show LOD switches. Press "LOD colors" to tint each cluster by its chosen LOD (green = full detail, then yellow, orange, red, magenta). Drag to look around.',
     run: demoNanite,
   },
   game: {

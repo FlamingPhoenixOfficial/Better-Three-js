@@ -388,7 +388,9 @@ shell.set({ rot: [0.18, angle, 0] }); // move, rotate, scale, recolor or hide
 // shell.dispose()
 ```
 
-`buildNaniteMesh(geometry, options)` exposes the pure CPU clustering/LOD builder for tests or pre-baking. The built-in Nanite shader shades with the scene light, ambient light and shadow map, and uses the one tint color. Geometry is static (no skinning or morph targets), and simplification uses vertex clustering, so UVs and normals are averaged per cell. Each Nanite object costs one compute pass and one draw call. The docs site has a Nanite demo with 37,632 triangles and 4 LOD levels where the camera moves in and out to show LOD switches.
+`buildNaniteMesh(geometry, options)` exposes the pure CPU clustering/LOD builder for tests or pre-baking. Nanite clusters render depth into the shadow map with a matching shadow pipeline, so they receive shadows and cast shadows onto other geometry. The built-in Nanite shader shades with the scene light, ambient light and shadow map, and uses the one tint color. Geometry is static (no skinning or morph targets). Simplification uses seam-aware vertex clustering: vertices weld only with vertices they share a triangle edge with inside the same grid cell, so duplicated vertices at UV seams and hard edges stay separate and keep their own normals and UVs. Smooth areas still average per cell. Each Nanite object costs one compute pass and one draw call.
+
+Set `debugLod: true` (or call `shell.set({ debugLod: true })`) to color each cluster by its chosen LOD level: green for full detail, then yellow, orange, red, magenta and blue for coarser levels. The docs site Nanite demo has a "LOD colors" button for this. The demo has 37,632 triangles and 4 LOD levels, and the camera moves in and out to show LOD switches.
 
 ### Animation and spatial queries
 
@@ -496,7 +498,7 @@ This serializes scene data; it does not automatically capture GPU resources, liv
 - glTF files are merged into one mesh with the first material's color and texture.
   Metallic-roughness maps, skinning and animation are not read yet.
 - VFX particles are not depth-sorted by default. Additive blending is the default; for smoke and dust use `blend: 'alpha'`, and add `sort: true` to draw far particles first.
-- Nanite geometry is static and uses one tint color. Simplification is vertex clustering and does not keep sharp UV seams, hard edges or skinning. Clusters under one triangle stay at full detail.
+- Nanite geometry is static and uses one tint color. Simplification is vertex clustering, so it does not keep skinning, and UV seams and hard edges stay split rather than collapsing. Clusters under one triangle stay at full detail.
 - Not in 0.1: 2D engine, visual editor, full physics, networking, publishing to npmjs.com or GitHub Packages.
 
 ## Develop
