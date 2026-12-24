@@ -12,6 +12,20 @@ Run `npm run bench` (needs Chrome; set `CHROME_PATH` if Chrome is not found),
 | Faster with many objects: 50,000 instanced cubes, 60 FPS on a mid-range laptop | 301 FPS (3.34 ms/frame) vs three.js 442 FPS (2.27 ms/frame) | 60 FPS met; three.js is faster in this scene |
 | VFX capacity: 1,000,000 additive particles at 60 FPS on a mid-range laptop | 94.4 FPS average at 1,000,000; 60.9 FPS average at 2,000,000 (3 runs) | Met |
 
+## Updated profiling and comparison harness
+
+The renderer now exposes:
+- `cpuMs`: CPU time spent encoding and submitting the frame.
+- `gpuCullMs`, `gpuShadowMs`, `gpuMainMs`: asynchronous timestamp-query measurements for the culling compute pass, shadow pass and main render pass.
+- `gpuMs`: sum of the measured cull, shadow and main passes.
+- `activeBatchCount` and `submittedInstances`: active mesh batches and candidate instances submitted to GPU culling (not the post-cull visible count).
+
+Timestamp profiling is available only when the adapter supports `timestamp-query`. The main-pass measurement includes VFX drawing; VFX simulation compute is not included in the three-pass breakdown. CPU time is a submission/encoding measurement, not a complete JavaScript frame cost.
+
+The updated `npm run bench` harness alternates engine order, runs at least three valid samples per engine, and reports medians rather than averages. It records CPU render submission time, adapter/API, draw calls, batches, instances and triangles when available. The scene keeps the same 50,000 cube transforms, camera pose, lights and no-shadow setting for both engines. The comparison is WebGPU versus Three.js WebGL on the same browser/hardware; it remains workload-specific.
+
+The new runner reports Better-Three-js GPU timestamp measurements when available. It currently marks Three.js GPU time unavailable rather than comparing WebGPU timestamp queries with an absent WebGL timer query. Do not interpret the two APIs' GPU measurements as directly comparable. The published figures below are the historical measured spot-checks from the previous runner; CI only validates builds and tests and does not generate new hardware benchmark numbers. Run the harness locally to publish a new hardware result set.
+
 ## 50,000 instanced cubes
 
 `bench/index.html` draws the same scene in both engines: 50,000 instanced cubes on a wave terrain

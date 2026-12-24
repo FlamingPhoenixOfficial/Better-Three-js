@@ -20,7 +20,7 @@ if (!chrome) {
   process.exit(1);
 }
 
-const RUNS = Number(process.env.RUNS ?? 2);
+const RUNS = Math.max(3, Number(process.env.RUNS ?? 3) || 3);
 const PORT = 9340;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -80,43 +80,70 @@ await send('Page.enable');
 
 const engines = process.argv.slice(2).length ? process.argv.slice(2) : ['b3', 'three'];
 const rows = [];
-for (const engine of engines) {
-  let accepted = 0;
-  let attempts = 0;
-  while (accepted < RUNS && attempts < RUNS + 4) {
-    attempts++;
-    await send('Page.navigate', { url: `${url}?engine=${engine}&run=${attempts}&t=${Date.now()}` });
-    let done = false;
-    for (let i = 0; i < 200 && !done; i++) {
-      await sleep(200);
-      done = (await evaluate('window.benchDone === true')) === true;
+const accepted = new Map(engines.map((engine) => [engine, 0]));
+const attempts = new Map(engines.map((engine) => [engine, 0]));
+for (let round = 0; round < RUNS; round++) {
+  // Alternate engine order each round to reduce systematic warm-up/thermal bias.
+  const order = round % 2 === 0 ? engines : [...engines].reverse();
+  for (const engine of order) {
+    if (accepted.get(engine) >= RUNS) continue;
+    let validRun = false;
+    while (!validRun && attempts.get(engine) < RUNS + 4) {
+      const attempt = attempts.get(engine) + 1;
+      attempts.set(engine, attempt);
+      await send('Page.navigate', { url: `${url}?engine=${engine}&run=${attempt}&t=${Date.now()}` });
+      let done = false;
+      for (let i = 0; i < 200 && !done; i++) {
+        await sleep(200);
+        done = (await evaluate('window.benchDone === true')) === true;
+      }
+      const info = await evaluate('window.bench || null');
+      if (!done || !info) {
+        console.error(`${engine} attempt ${attempt}: failed or timed out`, JSON.stringify(info));
+        continue;
+      }
+      const valid = !info.lost && info.size && info.size[0] > 0 && info.size[1] > 0;
+      if (!valid) {
+        console.log(`${engine} attempt ${attempt}: discarded (lost context or empty canvas: ${JSON.stringify(info.size)}, lost=${info.lost})`);
+        continue;
+      }
+      validRun = true;
+      accepted.set(engine, accepted.get(engine) + 1);
+      rows.push(info);
+      const cpu = Number.isFinite(info.cpuRenderMs) ? `, CPU ${info.cpuRenderMs.toFixed(2)} ms` : '';
+      const gpu = info.gpuTimingSupported && Number.isFinite(info.gpuMs)
+        ? `, GPU ${info.gpuMs.toFixed(2)} ms (cull ${(info.gpuCullMs ?? 0).toFixed(2)} / shadow ${(info.gpuShadowMs ?? 0).toFixed(2)} / main ${(info.gpuMainMs ?? 0).toFixed(2)})`
+        : ', GPU timing unavailable';
+      console.log(`${engine} run ${accepted.get(engine)}: ${info.fps.toFixed(1)} FPS, ${info.frameMs.toFixed(2)} ms/frame${cpu}${gpu}, canvas ${info.size.join('x')}`);
     }
-    const info = await evaluate('window.bench || null');
-    if (!done || !info) {
-      console.error(`${engine} attempt ${attempts}: failed or timed out`, JSON.stringify(info));
-      continue;
+    if (!validRun) {
+      console.error(`${engine}: only ${accepted.get(engine)} valid runs after ${attempts.get(engine)} attempts.`);
+      await finish(1);
     }
-    const valid = !info.lost && info.size && info.size[0] > 0 && info.size[1] > 0;
-    if (!valid) {
-      console.log(`${engine} attempt ${attempts}: discarded (lost context or empty canvas: ${JSON.stringify(info.size)}, lost=${info.lost})`);
-      continue;
-    }
-    accepted++;
-    rows.push(info);
-    console.log(`${engine} run ${accepted}: ${info.fps.toFixed(1)} FPS, ${info.frameMs.toFixed(2)} ms/frame, setup ${Math.round(info.setupMs)} ms, canvas ${info.size.join('x')}`);
-  }
-  if (accepted === 0) {
-    console.error(`${engine}: no valid run.`);
-    await finish(1);
   }
 }
 
 ws.close();
-console.log('\nAdapter: ' + rows[rows.length - 1].adapter + ` (${rows[0].width}x${rows[0].height}, uncapped frame rate)`);
+const median = (values) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+console.log('\nBenchmark protocol: 50,000 instanced cubes, no shadows, same scene transforms, uncapped frame rate, 2 s warm-up + 5 s sample, alternating engine order.');
 for (const engine of engines) {
-  const set = rows.filter((r) => r.engine === engine);
-  const avgFps = set.reduce((s, r) => s + r.fps, 0) / set.length;
-  console.log(`${engine.padEnd(6)} avg ${avgFps.toFixed(1)} FPS  [${set.map((r) => r.fps.toFixed(1)).join(', ')}]`);
+  const set = rows.filter((row) => row.engine === engine);
+  const fps = median(set.map((row) => row.fps));
+  const frameMs = median(set.map((row) => row.frameMs));
+  const cpu = set.map((row) => row.cpuRenderMs).filter(Number.isFinite);
+  const gpu = set.filter((row) => row.gpuTimingSupported && Number.isFinite(row.gpuMs)).map((row) => row.gpuMs);
+  console.log(`${engine.padEnd(6)} API ${set[0].api ?? 'unknown'} · median ${fps.toFixed(1)} FPS · ${frameMs.toFixed(2)} ms/frame · CPU ${cpu.length ? median(cpu).toFixed(2) + ' ms' : 'n/a'} · GPU ${gpu.length ? median(gpu).toFixed(2) + ' ms' : 'not available'}`);
+  console.log(`       adapter: ${set[0].adapter}; samples: ${set.length}; draw calls: ${set[0].drawCalls ?? 'n/a'}; batches: ${set[0].batches ?? 'n/a'}; candidate instances: ${set[0].instances ?? 'n/a'}; triangles: ${set[0].triangles ?? 'n/a'}`);
+}
+const b3 = rows.filter((row) => row.engine === 'b3');
+const three = rows.filter((row) => row.engine === 'three');
+if (b3.length && three.length) {
+  const ratio = median(b3.map((row) => row.fps)) / median(three.map((row) => row.fps));
+  console.log(`\nMedian FPS ratio (WebGPU engine / Three.js WebGL): ${ratio.toFixed(2)}x. Treat this as a workload-specific API comparison, not a universal engine ranking; GPU timestamp timing is not directly comparable when Three.js lacks a timer-query extension.`);
 }
 console.log('\nJSON ' + JSON.stringify(rows));
 await finish(0);

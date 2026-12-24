@@ -18,5 +18,6 @@ jobs:
       - run: npm run build
       - run: npm run build:site
       - run: npm run build:bench
+      - run: node --check bench/run.mjs
       - run: npm run check:size
       - run: npm test

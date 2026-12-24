@@ -266,13 +266,24 @@ export class ShaderMaterial {
     pass.setBindGroup(this.bindGroupIndex, this.bindGroup);
   }
 
-  /** Bind a world-mesh material with the renderer's shared camera and batch groups. */
-  bindMesh(pass: GPURenderPassEncoder, cameraBind: GPUBindGroup, batchBind: GPUBindGroup): void {
+  /** Bind the stable pipeline, camera and material state for a run of compatible mesh batches. */
+  bindMeshState(pass: GPURenderPassEncoder, cameraBind: GPUBindGroup): void {
     if (this.bindGroupIndex !== 2) throw new Error('This material was not created for World mesh rendering.');
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, cameraBind);
-    pass.setBindGroup(1, batchBind);
     pass.setBindGroup(2, this.bindGroup);
+  }
+
+  /** Bind only the per-batch instance/texture group. */
+  bindMeshBatch(pass: GPURenderPassEncoder, batchBind: GPUBindGroup): void {
+    if (this.bindGroupIndex !== 2) throw new Error('This material was not created for World mesh rendering.');
+    pass.setBindGroup(1, batchBind);
+  }
+
+  /** Bind all mesh state for callers that are not batching adjacent compatible draws. */
+  bindMesh(pass: GPURenderPassEncoder, cameraBind: GPUBindGroup, batchBind: GPUBindGroup): void {
+    this.bindMeshState(pass, cameraBind);
+    this.bindMeshBatch(pass, batchBind);
   }
 
   /** Upload packed WGSL-compatible uniform bytes to binding 0. */

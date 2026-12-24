@@ -21,12 +21,24 @@ interface BenchInfo {
   height: number;
   size?: [number, number];
   lost?: boolean;
+  api?: 'WebGPU' | 'WebGL';
+  cpuRenderMs?: number;
+  gpuMs?: number;
+  gpuCullMs?: number;
+  gpuShadowMs?: number;
+  gpuMainMs?: number;
+  gpuTimingSupported?: boolean;
+  gpuSamples?: number;
+  drawCalls?: number;
+  batches?: number;
+  instances?: number;
+  triangles?: number;
 }
 declare global {
   interface Window {
     bench?: BenchInfo;
     benchDone?: boolean;
-    __benchState?: () => { size: [number, number]; lost: boolean };
+    __benchState?: () => Partial<BenchInfo> & { size: [number, number]; lost: boolean };
   }
 }
 
@@ -60,14 +72,26 @@ async function runB3(): Promise<() => void> {
   game.start();
   let deviceLost = false;
   void game.renderer.device.lost.then(() => { deviceLost = true; });
-  window.__benchState = () => ({ size: [canvas.width, canvas.height], lost: deviceLost });
+  window.__benchState = () => ({
+    size: [canvas.width, canvas.height], lost: deviceLost, api: 'WebGPU',
+    cpuRenderMs: game.renderer.cpuMs,
+    gpuMs: game.renderer.gpuMs,
+    gpuCullMs: game.renderer.gpuCullMs,
+    gpuShadowMs: game.renderer.gpuShadowMs,
+    gpuMainMs: game.renderer.gpuMainMs,
+    gpuTimingSupported: game.renderer.gpuTimingSupported,
+    gpuSamples: game.renderer.gpuSampleCount,
+    drawCalls: game.renderer.drawCalls,
+    batches: game.renderer.activeBatchCount,
+    instances: game.renderer.submittedInstances,
+  });
   let adapter = 'unknown';
   try {
     const a = await navigator.gpu.requestAdapter();
     const info = a?.info;
     if (info) adapter = [info.vendor, info.architecture, info.description].filter(Boolean).join(' ');
   } catch { /* keep "unknown" */ }
-  window.bench = { engine: 'b3', adapter, width: innerWidth, height: innerHeight };
+  window.bench = { engine: 'b3', adapter, api: 'WebGPU', width: innerWidth, height: innerHeight };
   return () => game.dispose();
 }
 
@@ -108,6 +132,7 @@ function runThree(): () => void {
   let yaw = 0.3;
   let last = performance.now();
   let stop = false;
+  let lastCpuRenderMs = 0;
   const loop = (now: number): void => {
     if (stop) return;
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -115,7 +140,9 @@ function runThree(): () => void {
     yaw += dt * 0.12;
     camera.position.set(Math.sin(yaw) * 48, 57, Math.cos(yaw) * 48);
     camera.lookAt(0, 3, 0);
+    const cpuStart = performance.now();
     renderer.render(scene, camera);
+    lastCpuRenderMs = performance.now() - cpuStart;
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -139,9 +166,16 @@ function runThree(): () => void {
   window.__benchState = () => ({
     size: [canvas.width, canvas.height],
     lost: getGl() ? getGl()!.isContextLost() : true,
+    api: 'WebGL',
+    cpuRenderMs: lastCpuRenderMs,
+    gpuTimingSupported: false,
+    drawCalls: renderer.info.render.calls,
+    batches: 1,
+    instances: N,
+    triangles: renderer.info.render.triangles,
   });
 
-  window.bench = { engine: 'three', adapter, width: innerWidth, height: innerHeight };
+  window.bench = { engine: 'three', adapter, api: 'WebGL', width: innerWidth, height: innerHeight };
   return () => {
     stop = true;
     window.removeEventListener('resize', onResize);
@@ -155,9 +189,35 @@ async function measure(setupMs: number): Promise<void> {
   await new Promise((r) => setTimeout(r, WARMUP_MS));
   const t0 = performance.now();
   let frames = 0;
+  let cpuSum = 0;
+  let cpuSamples = 0;
+  let gpuSum = 0;
+  let gpuCullSum = 0;
+  let gpuShadowSum = 0;
+  let gpuMainSum = 0;
+  let gpuSamples = 0;
+  let lastGpuSample = -1;
+  let lastState: ReturnType<NonNullable<typeof window.__benchState>> | null = null;
   await new Promise<void>((resolve) => {
     const tick = (): void => {
       frames++;
+      const state = window.__benchState?.();
+      if (state) {
+        lastState = state;
+        if (typeof state.cpuRenderMs === 'number') {
+          cpuSum += state.cpuRenderMs;
+          cpuSamples++;
+        }
+        if (state.gpuTimingSupported && typeof state.gpuSamples === 'number' && state.gpuSamples > 0
+          && state.gpuSamples !== lastGpuSample && typeof state.gpuMs === 'number') {
+          lastGpuSample = state.gpuSamples;
+          gpuSum += state.gpuMs;
+          gpuCullSum += state.gpuCullMs ?? 0;
+          gpuShadowSum += state.gpuShadowMs ?? 0;
+          gpuMainSum += state.gpuMainMs ?? 0;
+          gpuSamples++;
+        }
+      }
       if (performance.now() - t0 >= MEASURE_SECONDS * 1000) resolve();
       else requestAnimationFrame(tick);
     };
@@ -166,12 +226,18 @@ async function measure(setupMs: number): Promise<void> {
   const elapsed = (performance.now() - t0) / 1000;
   window.bench = {
     ...window.bench!,
+    ...(lastState ?? {}),
     setupMs,
     fps: frames / elapsed,
     frameMs: (elapsed * 1000) / frames,
     frames,
     seconds: elapsed,
-    ...(window.__benchState?.() ?? {}),
+    cpuRenderMs: cpuSamples ? cpuSum / cpuSamples : undefined,
+    gpuMs: gpuSamples ? gpuSum / gpuSamples : undefined,
+    gpuCullMs: gpuSamples ? gpuCullSum / gpuSamples : undefined,
+    gpuShadowMs: gpuSamples ? gpuShadowSum / gpuSamples : undefined,
+    gpuMainMs: gpuSamples ? gpuMainSum / gpuSamples : undefined,
+    gpuSamples,
   };
   window.benchDone = true;
 }
