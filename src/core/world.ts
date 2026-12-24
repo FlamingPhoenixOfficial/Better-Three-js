@@ -6,7 +6,7 @@ import { quatFromEuler, quatMul, quatRotate, writeInstanceMatrix, type Quat, typ
 import { toRgba } from './color';
 import type { MeshDef } from '../meshes';
 import type { Color, Model, Texture } from '../types';
-import type { ShaderMaterial } from '../modules/materials';
+import type { MeshShaderMaterial } from '../modules/materials';
 
 export type Entity = number;
 export type Spawnable = MeshDef | Model;
@@ -19,7 +19,7 @@ export interface SpawnOptions {
   color?: Color;
   texture?: Texture;
   /** Optional renderer mesh material. Entities sharing mesh, texture and material are instanced together. */
-  material?: ShaderMaterial | null;
+  material?: MeshShaderMaterial | null;
   visible?: boolean;
   parent?: Entity;
 }
