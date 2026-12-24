@@ -199,6 +199,12 @@ export class ShaderMaterial {
     this._bindGroup = this.createBindGroup();
   }
 
+  /** Bind this material's cached pipeline and resource group to an active render pass. */
+  bind(pass: GPURenderPassEncoder): void {
+    pass.setPipeline(this.pipeline);
+    pass.setBindGroup(0, this.bindGroup);
+  }
+
   /** Upload packed WGSL-compatible uniform bytes to binding 0. */
   setUniforms(data: ArrayBuffer | ArrayBufferView, byteOffset = 0): void {
     const source = data instanceof ArrayBuffer
