@@ -163,6 +163,59 @@ Binding 0 is a uniform buffer. Declare texture and sampler slots in the descript
 
 The shader compiler normalizes common rich-text punctuation (smart quotes, typographic dashes, ellipses, non-breaking spaces and byte-order marks) before compilation. The live playground reports when it has normalized pasted source.
 
+### Post-processing and custom compute passes
+
+Post-processing effects are fullscreen render passes that can be scheduled with the render graph. The module includes bloom threshold extraction, separable Gaussian blur, bloom composition, depth of field and a vignette/chromatic-aberration screen-space shader. `createFullscreenPass()` compiles any fragment effect, while `createComputePass()` wraps a custom WGSL compute pipeline. Both encode into a caller-owned command encoder.
+
+The renderer can render its normal instanced scene into an application-owned color target by passing its view as the third argument to `render()`. Resize the renderer to the target dimensions first. The current depth attachment is also exposed as a sampleable texture for depth-aware effects.
+
+```ts
+import {
+  createFullscreenPass, WGSL_SCREEN_SPACE, RenderGraph,
+} from 'better-three-js';
+
+const device = game.renderer.device;
+const width = canvas.width;
+const height = canvas.height;
+game.renderer.resize(width, height);
+
+const sceneTarget = device.createTexture({
+  size: [width, height, 1],
+  format: navigator.gpu.getPreferredCanvasFormat(),
+  usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+});
+game.renderer.render([0, 0, 0, 1], 1 / 60, sceneTarget.createView());
+
+const effect = await createFullscreenPass(device, WGSL_SCREEN_SPACE, {
+  format: navigator.gpu.getPreferredCanvasFormat(),
+});
+// Create effectBindGroup with effect.pipeline.getBindGroupLayout(0),
+// binding the sceneTarget view, a filtering sampler and its uniform buffer.
+
+const context = canvas.getContext('webgpu')!;
+const swapchainTexture = context.getCurrentTexture();
+const graph = new RenderGraph();
+const source = graph.importTexture(sceneTarget, 'scene-color');
+const output = graph.importTexture(swapchainTexture, 'canvas-output');
+graph.addPass({
+  name: 'screen-space',
+  reads: [source],
+  writes: [output],
+  execute: ({ encoder, texture }) => {
+    effect.encode(encoder, texture(output).createView(), effectBindGroup);
+  },
+});
+const compiled = graph.compile(device);
+const encoder = device.createCommandEncoder();
+compiled.encode(encoder);
+device.queue.submit([encoder.finish()]);
+await device.queue.onSubmittedWorkDone();
+compiled.destroy();
+sceneTarget.destroy();
+```
+
+For depth of field, bind `game.renderer.depthTextureResource.createView()` as the depth input to `WGSL_DEPTH_OF_FIELD`; its depth attachment is sampleable. Bloom is typically threshold → horizontal blur → vertical blur → composite, with a distinct graph texture for each output. The built-in shaders expose their uniform and texture bindings in source; create bind groups matching those declarations. Custom compute effects use `createComputePass()` inside a graph pass callback. The engine provides the effect building blocks and scheduling; the application still owns effect parameters, bind groups, intermediate dimensions and quality settings.
+
 ### Physically based materials
 
 The PBR mesh-material helper uses a metallic/roughness workflow with a GGX microfacet BRDF, Schlick Fresnel, Smith geometry, the renderer's directional light and PCF shadow map, environment-cube lighting, ACES tone mapping and linear-to-sRGB output.
