@@ -1,4 +1,4 @@
-import { compileWGSL } from 'better-three-js/shaders';
+import { compileWGSL, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX, WGSL_NOISE } from 'better-three-js/shaders';
 
 declare global {
   interface Window {
@@ -30,9 +30,33 @@ async function run(): Promise<void> {
 
   const moduleTimes: number[] = [];
   const pipelineTimes: number[] = [];
-  const modules: GPUShaderModule[] = [];
   const pipelines: GPUComputePipeline[] = [];
-  state.textContent = `Compiling ${variants} WGSL variants on ${adapterName}…`;
+  state.textContent = `Compiling WGSL toolkit and ${variants} variants on ${adapterName}…`;
+
+  const librarySource = `
+    ${WGSL_NOISE}
+    ${WGSL_COLOR}
+    ${WGSL_FULLSCREEN_VERTEX}
+    @fragment
+    fn fragmentMain(in: B3FullscreenOut) -> @location(0) vec4f {
+      let n = b3ValueNoise(in.uv * 8.0);
+      let rim = b3Fresnel(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 0.0, 1.0), 3.0);
+      let color = b3ToneMapAces(vec3f(0.08, 0.25, 0.8) * (0.4 + n + rim));
+      return vec4f(color, 1.0);
+    }
+  `;
+  const libraryStart = performance.now();
+  const libraryModule = await compileWGSL(device, librarySource, { label: 'b3-shader-chunks' });
+  const libraryCompileMs = performance.now() - libraryStart;
+  const libraryPipelineStart = performance.now();
+  await device.createRenderPipelineAsync({
+    layout: 'auto',
+    vertex: { module: libraryModule, entryPoint: 'b3FullscreenVertex' },
+    fragment: { module: libraryModule, entryPoint: 'fragmentMain', targets: [{ format: 'rgba8unorm' }] },
+    primitive: { topology: 'triangle-list' },
+    label: 'b3-shader-chunks-pipeline',
+  });
+  const libraryPipelineMs = performance.now() - libraryPipelineStart;
 
   for (let i = 0; i < variants; i++) {
     const source = `
@@ -49,7 +73,6 @@ async function run(): Promise<void> {
     const start = performance.now();
     const module = await compileWGSL(device, source, { label: `shader-bench-${i}` });
     moduleTimes.push(performance.now() - start);
-    modules.push(module);
     const pipelineStart = performance.now();
     const pipeline = await device.createComputePipelineAsync({
       layout: 'auto',
@@ -97,6 +120,7 @@ async function run(): Promise<void> {
   }
   const summary = {
     adapter: adapterName,
+    shaderToolkit: { compileMs: libraryCompileMs, renderPipelineMs: libraryPipelineMs },
     variants,
     dispatches,
     shaderCompileMs: {
