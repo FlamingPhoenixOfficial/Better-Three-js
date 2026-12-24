@@ -42,6 +42,14 @@
     "./spatial": {
       "types": "./dist/modules/spatial.d.ts",
       "import": "./dist/spatial.js"
+    },
+    "./ecs": {
+      "types": "./dist/modules/ecs.d.ts",
+      "import": "./dist/ecs.js"
+    },
+    "./pathfinding": {
+      "types": "./dist/modules/pathfinding.d.ts",
+      "import": "./dist/pathfinding.js"
     }
   },
   "files": [
