@@ -163,6 +163,29 @@ Binding 0 is a uniform buffer. Declare texture and sampler slots in the descript
 
 The shader compiler normalizes common rich-text punctuation (smart quotes, typographic dashes, ellipses, non-breaking spaces and byte-order marks) before compilation. The live playground reports when it has normalized pasted source.
 
+### Materials on world meshes
+
+Custom shader materials can also be assigned to normal world entities. The renderer keeps its existing GPU culling, indirect instancing and shadow-map path. Entities are batched by geometry, texture **and material**, so entities using the same material remain instanced together.
+
+```ts
+import { WGSL_MESH_MATERIAL } from 'better-three-js';
+
+const meshMaterial = await game.renderer.createMeshMaterial({
+  label: 'tinted-world-mesh',
+  uniformSize: 16,
+  code: WGSL_MESH_MATERIAL,
+});
+
+meshMaterial.setUniforms(new Float32Array([1.0, 0.35, 0.12, 1.0]));
+const crate = game.world.spawn(Cube, { at: [0, 1, 0], material: meshMaterial });
+game.world.set(crate, { material: anotherMeshMaterial }); // safely moves its batch
+```
+
+A mesh material's WGSL uses the renderer's shared bindings: group 0 is the camera/shadow data, group 1 is the visible-instance list, instance storage, entity texture and sampler, and group 2 is the material's uniform at binding 0 plus any declared material texture/sampler bindings. Its vertex stage uses the built-in mesh vertex locations (position 0, normal 1, UV 2) and `@builtin(instance_index)` to read the instance transform. This preserves GPU-driven instancing; it is not a separate per-entity draw path. The material pipeline uses the same camera and batch bind-group layouts as the built-in renderer and defaults to depth-tested opaque rendering. Set blend/depth state explicitly for transparent materials.
+
+The custom mesh shader is responsible for its own lighting and shadow sampling. Built-in shadow-map generation still includes these entities, but the default material does not automatically inherit the built-in fragment lighting shader.
+
+
 ### Particle effects
 
 `game.vfx()` runs particle simulation and billboard drawing on the GPU. Emitters support bursts, continuous rates, prewarming, custom sprite textures, additive/alpha blending, optional depth sorting, rotation, spin and procedural turbulence.

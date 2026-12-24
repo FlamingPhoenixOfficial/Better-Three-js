@@ -6,6 +6,7 @@ import { quatFromEuler, quatMul, quatRotate, writeInstanceMatrix, type Quat, typ
 import { toRgba } from './color';
 import type { MeshDef } from '../meshes';
 import type { Color, Model, Texture } from '../types';
+import type { MeshShaderMaterial } from '../modules/materials';
 
 export type Entity = number;
 export type Spawnable = MeshDef | Model;
@@ -17,6 +18,8 @@ export interface SpawnOptions {
   scale?: number | Vec3;
   color?: Color;
   texture?: Texture;
+  /** Optional renderer mesh material. Entities sharing mesh, texture and material are instanced together. */
+  material?: MeshShaderMaterial | null;
   visible?: boolean;
   parent?: Entity;
 }
@@ -107,7 +110,7 @@ export class World {
     }
     if (texture === undefined && opts.texture !== undefined) texture = opts.texture;
     if (def) {
-      const batch = this.renderer.batchFor(def, texture);
+      const batch = this.renderer.batchFor(def, texture, opts.material ?? undefined);
       this.batchId[id] = batch.idx;
       this.slot[id] = batch.entities.length;
       batch.entities.push(id);
@@ -120,6 +123,22 @@ export class World {
   /** Change one or more properties of an entity. */
   set(id: Entity, opts: SpawnOptions): void {
     if (!this.alive[id]) return;
+    if (opts.material !== undefined && this.batchId[id] >= 0) {
+      const oldBatch = this.renderer.batches[this.batchId[id]];
+      const nextMaterial = opts.material ?? undefined;
+      if (oldBatch.material !== (nextMaterial ?? null)) {
+        const oldSlot = this.slot[id];
+        const moved = oldBatch.entities.pop()!;
+        if (moved !== id) {
+          oldBatch.entities[oldSlot] = moved;
+          this.slot[moved] = oldSlot;
+        }
+        const nextBatch = this.renderer.batchFor(oldBatch.mesh, oldBatch.texture, nextMaterial);
+        this.batchId[id] = nextBatch.idx;
+        this.slot[id] = nextBatch.entities.length;
+        nextBatch.entities.push(id);
+      }
+    }
     this.applyOptions(id, opts, undefined);
     this.dirty = true;
   }

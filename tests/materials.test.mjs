@@ -86,3 +86,31 @@ test('material binds its pipeline and resource group to a render pass', async ()
   assert.equal(calls[1][1], 0);
   assert.equal(calls[1][2], material.bindGroup);
 });
+
+
+test('mesh material uses renderer camera and batch layouts before material resources', async () => {
+  const { device } = fakeDevice();
+  const system = new MaterialSystem(device, 'bgra8unorm');
+  const cameraLayout = { id: 'camera-layout' };
+  const batchLayout = { id: 'batch-layout' };
+  const vertexLayout = { arrayStride: 32, attributes: [] };
+  const material = await system.createMeshMaterial(
+    { code, uniformSize: 32 },
+    cameraLayout,
+    batchLayout,
+    [vertexLayout],
+  );
+  assert.equal(material.pipeline.desc.layout.desc.bindGroupLayouts[0], cameraLayout);
+  assert.equal(material.pipeline.desc.layout.desc.bindGroupLayouts[1], batchLayout);
+  assert.equal(material.pipeline.desc.layout.desc.bindGroupLayouts[2], material.bindGroup.desc.layout);
+  assert.deepEqual(material.pipeline.desc.vertex.buffers, [vertexLayout]);
+  const calls = [];
+  material.bindMesh(
+    { setPipeline(value) { calls.push(['pipeline', value]); }, setBindGroup(index, value) { calls.push(['group', index, value]); } },
+    { id: 'camera' },
+    { id: 'batch' },
+  );
+  assert.deepEqual(calls.map((call) => call.slice(0, 2)), [
+    ['pipeline', material.pipeline], ['group', 0], ['group', 1], ['group', 2],
+  ]);
+});

@@ -11,7 +11,7 @@ import { VFX_DRAW_WGSL, VFX_SIM_WGSL, VFX_SORT_WGSL } from './vfx-shaders';
 import { Vfx, type VfxBlend, type VfxHost, type VfxOptions } from './vfx';
 import type { Texture } from '../types';
 import type { GPU } from '../gpu/device';
-import { MaterialSystem, type ShaderMaterial, type ShaderMaterialDescriptor } from '../modules/materials';
+import { MaterialSystem, type ShaderMaterial, type MeshShaderMaterial, type ShaderMaterialDescriptor } from '../modules/materials';
 
 export const INSTANCE_FLOATS = 16;
 const INSTANCE_BYTES = 64;
@@ -35,6 +35,7 @@ export interface Batch {
   readonly key: string;
   readonly mesh: MeshDef;
   readonly texture: Texture;
+  readonly material: MeshShaderMaterial | null;
   readonly radius: number;
   readonly entities: number[];
   readonly vertexBuffer: GPUBuffer;
@@ -114,6 +115,8 @@ export class Renderer {
   private meshIds = new WeakMap<MeshDef, number>();
   private nextMeshId = 1;
   private nextTextureId = 1;
+  private readonly materialIds = new WeakMap<MeshShaderMaterial, number>();
+  private nextMaterialId = 1;
   private readonly argsReset = new Uint32Array(5);
   private readonly paramsScratch = new ArrayBuffer(16);
   private readonly paramsU32 = new Uint32Array(this.paramsScratch);
@@ -370,6 +373,16 @@ export class Renderer {
     return this.materials.create(descriptor);
   }
 
+  /** Create a shader material that can be assigned directly to World mesh entities. */
+  createMeshMaterial(descriptor: ShaderMaterialDescriptor): Promise<MeshShaderMaterial> {
+    return this.materials.createMeshMaterial(
+      descriptor,
+      this.mainPipeline.getBindGroupLayout(0),
+      this.renderLayout1,
+      [VERTEX_LAYOUT],
+    );
+  }
+
   setLight(opts: LightOptions): void {
     if (opts.direction) this.lightDir = [opts.direction[0], opts.direction[1], opts.direction[2]];
     if (opts.color !== undefined) {
@@ -424,14 +437,22 @@ export class Renderer {
   }
 
   /** Find or make the draw batch for a mesh + texture pair. */
-  batchFor(mesh: MeshDef, texture?: Texture): Batch {
+  batchFor(mesh: MeshDef, texture?: Texture, material?: MeshShaderMaterial): Batch {
     const tex = texture ?? this.white;
+    let materialId = 0;
+    if (material) {
+      materialId = this.materialIds.get(material) ?? 0;
+      if (materialId === 0) {
+        materialId = this.nextMaterialId++;
+        this.materialIds.set(material, materialId);
+      }
+    }
     let meshId = this.meshIds.get(mesh);
     if (meshId === undefined) {
       meshId = this.nextMeshId++;
       this.meshIds.set(mesh, meshId);
     }
-    const key = `${meshId}:${tex.id}`;
+    const key = `${meshId}:${tex.id}:${materialId}`;
     const existing = this.batchMap.get(key);
     if (existing) return existing;
 
@@ -452,6 +473,7 @@ export class Renderer {
       key,
       mesh,
       texture: tex,
+      material: material ?? null,
       radius: geo.radius,
       entities: [],
       vertexBuffer,
@@ -658,10 +680,14 @@ export class Renderer {
     });
     let draws = 0;
     if (active.length > 0) {
-      pass.setPipeline(this.mainPipeline);
-      pass.setBindGroup(0, this.cameraRenderBind);
       for (const b of active) {
-        pass.setBindGroup(1, b.renderBind!);
+        if (b.material) {
+          b.material.bindMesh(pass, this.cameraRenderBind, b.renderBind!);
+        } else {
+          pass.setPipeline(this.mainPipeline);
+          pass.setBindGroup(0, this.cameraRenderBind);
+          pass.setBindGroup(1, b.renderBind!);
+        }
         pass.setVertexBuffer(0, b.vertexBuffer);
         pass.setIndexBuffer(b.indexBuffer, 'uint32');
         pass.drawIndexedIndirect(b.argsBuffer!, 0);

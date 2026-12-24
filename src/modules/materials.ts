@@ -15,6 +15,8 @@ export interface MaterialSamplerSlot {
   type?: GPUSamplerBindingType;
 }
 
+export type MeshShaderMaterial = ShaderMaterial & { readonly meshCompatible: true };
+
 export interface ShaderMaterialDescriptor extends ShaderCompileOptions {
   code: string;
   format?: GPUTextureFormat;
@@ -63,6 +65,61 @@ export class MaterialSystem {
   constructor(device: GPUDevice, format: GPUTextureFormat) {
     this.device = device;
     this.format = format;
+  }
+
+  /** Create a material for regular World meshes. Its pipeline uses the renderer's
+   * camera layout at group 0, batch/texture layout at group 1 and material data at group 2.
+   * The vertex layout must match the renderer's position/normal/UV geometry layout. */
+  async createMeshMaterial(
+    descriptor: ShaderMaterialDescriptor,
+    cameraLayout: GPUBindGroupLayout,
+    batchLayout: GPUBindGroupLayout,
+    vertexBuffers: GPUVertexBufferLayout[],
+  ): Promise<MeshShaderMaterial> {
+    validateDescriptor(descriptor);
+    const uniformSize = alignTo(descriptor.uniformSize ?? 256, 16);
+    const visibility = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
+    const entries: GPUBindGroupLayoutEntry[] = [{
+      binding: 0, visibility, buffer: { type: 'uniform', minBindingSize: uniformSize },
+    }];
+    for (const slot of descriptor.textures ?? []) entries.push({
+      binding: slot.binding, visibility: slot.visibility ?? GPUShaderStage.FRAGMENT,
+      texture: { sampleType: slot.sampleType ?? 'float', viewDimension: slot.viewDimension ?? '2d' },
+    });
+    for (const slot of descriptor.samplers ?? []) entries.push({
+      binding: slot.binding, visibility: slot.visibility ?? GPUShaderStage.FRAGMENT,
+      sampler: { type: slot.type ?? 'filtering' },
+    });
+    entries.sort((a, b) => a.binding - b.binding);
+    const layout = this.device.createBindGroupLayout({
+      label: descriptor.label ? `${descriptor.label}-mesh-layout` : 'b3-mesh-material-layout',
+      entries,
+    });
+    const pipelineLayout = this.device.createPipelineLayout({
+      label: descriptor.label ?? 'b3-mesh-material-pipeline-layout',
+      bindGroupLayouts: [cameraLayout, batchLayout, layout],
+    });
+    const pipeline = await this.buildPipeline(
+      {
+        ...descriptor,
+        vertexBuffers,
+        primitive: descriptor.primitive ?? { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: descriptor.depthStencil ?? { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+      },
+      pipelineLayout,
+    );
+    const uniformBuffer = this.device.createBuffer({
+      label: descriptor.label ? `${descriptor.label}-uniforms` : 'b3-mesh-material-uniforms',
+      size: uniformSize,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    const resources = new Map<number, GPUBindingResource>();
+    for (const slot of descriptor.textures ?? []) resources.set(slot.binding, slot.view);
+    for (const slot of descriptor.samplers ?? []) resources.set(slot.binding, slot.sampler);
+    return new ShaderMaterial(
+      this.device, pipeline, layout, uniformBuffer, uniformSize, entries, resources,
+      descriptor.label ?? 'b3-mesh-material', 2,
+    ) as MeshShaderMaterial;
   }
 
   async create(descriptor: ShaderMaterialDescriptor): Promise<ShaderMaterial> {
@@ -172,10 +229,12 @@ export class ShaderMaterial {
   get bindGroup(): GPUBindGroup { return this._bindGroup; }
   readonly label: string;
   readonly uniformSize: number;
+  readonly meshCompatible: boolean;
   private readonly device: GPUDevice;
   private readonly layout: GPUBindGroupLayout;
   private readonly entries: GPUBindGroupLayoutEntry[];
   private readonly resources: Map<number, GPUBindingResource>;
+  private readonly bindGroupIndex: number;
 
   constructor(
     device: GPUDevice,
@@ -186,6 +245,7 @@ export class ShaderMaterial {
     entries: GPUBindGroupLayoutEntry[],
     resources: Map<number, GPUBindingResource>,
     label: string,
+    bindGroupIndex = 0,
   ) {
     this.device = device;
     this.pipeline = pipeline;
@@ -195,13 +255,24 @@ export class ShaderMaterial {
     this.entries = entries;
     this.resources = resources;
     this.label = label;
+    this.bindGroupIndex = bindGroupIndex;
+    this.meshCompatible = bindGroupIndex === 2;
     this._bindGroup = this.createBindGroup();
   }
 
   /** Bind this material's cached pipeline and resource group to an active render pass. */
   bind(pass: GPURenderPassEncoder): void {
     pass.setPipeline(this.pipeline);
-    pass.setBindGroup(0, this.bindGroup);
+    pass.setBindGroup(this.bindGroupIndex, this.bindGroup);
+  }
+
+  /** Bind a world-mesh material with the renderer's shared camera and batch groups. */
+  bindMesh(pass: GPURenderPassEncoder, cameraBind: GPUBindGroup, batchBind: GPUBindGroup): void {
+    if (this.bindGroupIndex !== 2) throw new Error('This material was not created for World mesh rendering.');
+    pass.setPipeline(this.pipeline);
+    pass.setBindGroup(0, cameraBind);
+    pass.setBindGroup(1, batchBind);
+    pass.setBindGroup(2, this.bindGroup);
   }
 
   /** Upload packed WGSL-compatible uniform bytes to binding 0. */
