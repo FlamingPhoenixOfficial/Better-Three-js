@@ -1,6 +1,7 @@
 import { type MeshDef } from '../meshes';
 import { type Vec3 } from '../core/math';
 import { Vfx, type VfxOptions } from './vfx';
+import { Nanite, type NaniteOptions } from './nanite';
 import type { Texture } from '../types';
 import type { GPU } from '../gpu/device';
 import { MaterialSystem, type ShaderMaterial, type MeshShaderMaterial, type ShaderMaterialDescriptor } from '../modules/materials';
@@ -49,6 +50,7 @@ export declare class Renderer {
     /** Default VFX sprite: a soft round glow. */
     readonly glowTexture: Texture;
     readonly vfxList: Vfx[];
+    readonly naniteList: Nanite[];
     drawCalls: number;
     /** CPU time spent encoding/submitting the latest frame, in ms. */
     cpuMs: number;
@@ -75,6 +77,8 @@ export declare class Renderer {
     private readonly vfxSimPipeline;
     private readonly vfxPipelines;
     private readonly vfxHost;
+    private readonly naniteHost;
+    private naniteProjScale;
     private readonly querySet;
     private readonly queryResolve;
     private readonly queryRead;
@@ -132,6 +136,8 @@ export declare class Renderer {
     writeCamera(eye: Vec3, target: Vec3, fovY: number, near: number, far: number): void;
     /** Add a GPU particle emitter to the scene. */
     createVfx(options?: VfxOptions): Vfx;
+    /** Add a Nanite-style virtualized mesh: GPU cluster culling, LOD selection and one indirect draw. */
+    createNanite(mesh: MeshDef, options?: NaniteOptions): Nanite;
     /** Current sampleable depth texture, useful for depth-aware post-processing. */
     get depthTextureResource(): GPUTexture | null;
     /** Run culling, shadows and the main pass. Pass an output view to render offscreen. */

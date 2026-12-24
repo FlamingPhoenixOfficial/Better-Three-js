@@ -2,8 +2,8 @@
 import { initFeatureLabs } from './labs';
 
 import {
-  createGame, Cube, Plane, Sphere, showErrorScreen,
-  type CameraRig, type Entity, type Game,
+  createGame, createMesh, Cube, Plane, Sphere, showErrorScreen,
+  type CameraRig, type Entity, type Game, type GeometryData,
 } from 'better-three-js';
 import { moveCircle, circlesOverlap, type Box } from 'better-three-js/physics';
 import { createAudio } from 'better-three-js/audio';
@@ -195,6 +195,74 @@ async function demoPost(): Promise<void> {
   game.stats.show();
 }
 
+// High-detail bumpy sphere for the Nanite demo: interleaved position, normal, uv.
+function bumpySphere(radius: number, segments = 168, rings = 112): GeometryData {
+  const verts = new Float32Array((segments + 1) * (rings + 1) * 8);
+  const idx = new Uint32Array(segments * rings * 6);
+  const posAt = (theta: number, phi: number): [number, number, number] => {
+    const s = Math.sin(theta);
+    const x = Math.cos(phi) * s;
+    const y = Math.cos(theta);
+    const z = Math.sin(phi) * s;
+    const r = radius * (1 + 0.14 * Math.sin(7 * theta) * Math.sin(8 * phi) + 0.055 * Math.sin(15 * theta + 3 * phi));
+    return [x * r, y * r, z * r];
+  };
+  const eps = 1e-3;
+  let o = 0;
+  for (let r = 0; r <= rings; r++) {
+    const theta = (r / rings) * Math.PI;
+    for (let s = 0; s <= segments; s++) {
+      const phi = (s / segments) * Math.PI * 2;
+      const p = posAt(theta, phi);
+      const dt = posAt(theta + eps, phi);
+      const db = posAt(theta - eps, phi);
+      const dp = posAt(theta, phi + eps);
+      const dm = posAt(theta, phi - eps);
+      const ax = dt[0] - db[0], ay = dt[1] - db[1], az = dt[2] - db[2];
+      const bx = dp[0] - dm[0], by = dp[1] - dm[1], bz = dp[2] - dm[2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+      if (nx * p[0] + ny * p[1] + nz * p[2] < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      verts[o++] = p[0]; verts[o++] = p[1]; verts[o++] = p[2];
+      verts[o++] = nx; verts[o++] = ny; verts[o++] = nz;
+      verts[o++] = s / segments; verts[o++] = r / rings;
+    }
+  }
+  let k = 0;
+  const row = segments + 1;
+  for (let r = 0; r < rings; r++) {
+    for (let s = 0; s < segments; s++) {
+      const a = r * row + s;
+      const b = a + row;
+      idx[k++] = a; idx[k++] = b; idx[k++] = a + 1;
+      idx[k++] = a + 1; idx[k++] = b; idx[k++] = b + 1;
+    }
+  }
+  return { vertices: verts, indices: idx, radius: radius * 1.2 };
+}
+
+function demoNanite(): void {
+  const w = game.world;
+  w.spawn(Plane, { at: [0, 0, 0], scale: [24, 1, 24], color: 0x2b3446 });
+  const mesh = createMesh('NaniteShell', bumpySphere(1.15));
+  const shell = game.nanite(mesh, {
+    at: [0, 1.45, 0], color: 0xff8a3d, clusterSize: 48, levels: 4, ratio: 0.5, errorThreshold: 6,
+  });
+  cleanup.push(() => shell.dispose());
+  hud.textContent = `${shell.triangles.toLocaleString()} triangles · ${shell.clusterCount} clusters · ${shell.lodCount} LODs · 1 draw`;
+  const rig = game.cameras.thirdPerson([0, 1.45, 0], { distance: 6.5, height: 1.2, yaw: 0.65, pitch: 0.32 });
+  cleanup.push(orbit(rig));
+  let angle = 0;
+  cleanup.push(game.onUpdate((dt) => {
+    angle += dt * 0.45;
+    shell.set({ rot: [0.18, angle, 0] });
+    // Move in and out so the GPU LOD pick changes while the demo runs.
+    rig.distance = 9 + Math.sin(angle * 0.27) * 5.5;
+  }));
+  game.stats.show();
+}
+
 function demoGame(): void {
   const w = game.world;
   const audio = createAudio();
@@ -310,6 +378,10 @@ const demos: Record<string, { hint: string; run: () => void | Promise<void> }> =
   post: {
     hint: 'Managed post-processing: bloom on the bright orb and depth of field focused on the middle row. Drag to look around.',
     run: demoPost,
+  },
+  nanite: {
+    hint: 'Nanite-style virtual geometry: 37,632 triangles split into cluster LODs. A compute shader culls clusters and picks the LOD on the GPU, then one indirect draw paints them. The camera moves in and out to show LOD switches. Drag to look around.',
+    run: demoNanite,
   },
   game: {
     hint: 'Move with WASD, arrow keys, the left gamepad stick, or drag the left half of the screen on touch. Collect the gold cubes.',

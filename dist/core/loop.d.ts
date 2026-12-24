@@ -16,10 +16,17 @@ export declare class Loop {
     private readonly wait?;
     private channel;
     private timer;
+    private hidden;
+    private listening;
+    private queued;
+    private busy;
     constructor(update: (dt: number) => void, render: (frameDt: number) => void, step: number, options?: LoopOptions);
     get isRunning(): boolean;
     start(): void;
     stop(): void;
+    /** Stop the loop and close the uncapped message channel. */
+    dispose(): void;
+    private readonly onVisibility;
     private schedule;
     private uncappedFrame;
     private readonly frame;

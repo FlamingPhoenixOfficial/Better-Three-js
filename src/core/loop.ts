@@ -1,7 +1,8 @@
 // Game loop: a fixed step for game logic, one draw per screen frame.
 // By default frames follow requestAnimationFrame (the display refresh). With
 // `uncapped: true` the next frame starts as soon as the GPU finishes the last
-// one, so stats show real throughput instead of a fixed 60 FPS.
+// one, so stats show real throughput instead of a fixed 60 FPS. Uncapped frames
+// pause while the page is hidden and resume when it becomes visible again.
 
 export interface LoopOptions {
   /** Do not wait for the display refresh; run as fast as the GPU completes frames. */
@@ -19,6 +20,10 @@ export class Loop {
   private readonly wait?: () => Promise<unknown>;
   private channel: MessageChannel | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private hidden = false;
+  private listening = false;
+  private queued = false;
+  private busy = false;
 
   constructor(
     private readonly update: (dt: number) => void,
@@ -39,21 +44,62 @@ export class Loop {
     this.running = true;
     this.last = performance.now();
     this.acc = 0;
-    if (this.uncapped) this.schedule();
-    else this.raf = requestAnimationFrame(this.frame);
+    if (!this.uncapped) {
+      this.raf = requestAnimationFrame(this.frame);
+      return;
+    }
+    if (typeof document !== 'undefined' && !this.listening) {
+      this.hidden = document.hidden;
+      document.addEventListener('visibilitychange', this.onVisibility);
+      this.listening = true;
+    }
+    if (!this.hidden) this.schedule();
   }
 
   stop(): void {
     if (!this.running) return;
     this.running = false;
+    this.queued = false;
     cancelAnimationFrame(this.raf);
     if (this.timer !== null) {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    if (this.listening && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibility);
+      this.listening = false;
+    }
   }
 
+  /** Stop the loop and close the uncapped message channel. */
+  dispose(): void {
+    this.stop();
+    if (this.channel) {
+      this.channel.port1.onmessage = null;
+      this.channel.port1.close();
+      this.channel.port2.close();
+      this.channel = null;
+    }
+    this.queued = false;
+    this.busy = false;
+  }
+
+  private readonly onVisibility = (): void => {
+    if (typeof document === 'undefined') return;
+    const wasHidden = this.hidden;
+    this.hidden = document.hidden;
+    if (this.hidden || !this.running) return;
+    if (wasHidden) {
+      // Resume: restart timing so the hidden time is not counted as one frame.
+      this.last = performance.now();
+      this.acc = 0;
+    }
+    if (!this.busy) this.schedule();
+  };
+
   private schedule(): void {
+    if (this.queued || !this.running || this.hidden) return;
+    this.queued = true;
     if (this.channel) {
       this.channel.port2.postMessage(0);
       return;
@@ -71,18 +117,22 @@ export class Loop {
   }
 
   private async uncappedFrame(): Promise<void> {
-    if (!this.running) return;
+    this.queued = false;
+    if (!this.running || this.hidden) return;
+    this.busy = true;
     this.advance(performance.now());
     if (this.wait) {
       try {
         await this.wait();
       } catch {
         // Device lost or destroyed: stop instead of spinning on a broken queue.
+        this.busy = false;
         this.running = false;
         return;
       }
     }
-    if (this.running) this.schedule();
+    this.busy = false;
+    if (this.running && !this.hidden) this.schedule();
   }
 
   private readonly frame = (now: number): void => {

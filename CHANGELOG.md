@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.5 - 2026-12-24
+
+- Uncapped mode pauses while the browser tab is hidden and resumes when it is visible again, so the docs site does not keep the GPU busy in the background.
+- `Loop.dispose()` (called by `game.dispose()`) closes the message channel ports.
+- Cleaned up a literal in the noise shader example.
+- New Nanite-style virtual geometry system: `game.nanite(mesh, options)` and `renderer.createNanite()`. A pure builder (`buildNaniteMesh`) splits meshes into triangle clusters and vertex-clustering LOD levels; a compute shader culls clusters and picks the LOD on the GPU by screen-space error, then one indirect draw paints all visible clusters from storage buffers. New `better-three-js` exports: `Nanite`, `buildNaniteMesh`, `NaniteOptions`, `NaniteBuildOptions`, `NaniteMeshData`. New Nanite demo and feature card on the docs site.
+- New tests for the Nanite builder and runtime.
+
 ## v0.1.4 - 2026-12-24
 
 Shader toolkit, examples and uncapped frame rate:

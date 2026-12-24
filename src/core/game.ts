@@ -10,6 +10,8 @@ import { Loop } from './loop';
 import { toRgba } from './color';
 import { loadGLTF, toModel } from '../gltf';
 import type { Vfx, VfxOptions } from '../render/vfx';
+import type { Nanite, NaniteOptions } from '../render/nanite';
+import type { MeshDef } from '../meshes';
 import type { Color, Model, Texture } from '../types';
 
 export interface GameOptions {
@@ -107,6 +109,11 @@ export class Game {
     return this.renderer.createVfx(options);
   }
 
+  /** Add a Nanite-style virtualized mesh: GPU cluster culling, LOD selection and one draw call. */
+  nanite(mesh: MeshDef, options: NaniteOptions = {}): Nanite {
+    return this.renderer.createNanite(mesh, options);
+  }
+
   /** Load a .gltf or .glb model. The result can be passed to world.spawn(). */
   loadModel(url: string): Promise<Model> {
     let cached = this.modelCache.get(url);
@@ -130,7 +137,7 @@ export class Game {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.loop.stop();
+    this.loop.dispose();
     this.input.dispose();
     this.stats.dispose();
     this.renderer.destroy();

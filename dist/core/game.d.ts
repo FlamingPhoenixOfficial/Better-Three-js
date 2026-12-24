@@ -5,6 +5,8 @@ import { Cameras } from './cameras';
 import { Input } from './input';
 import { Stats } from './stats';
 import type { Vfx, VfxOptions } from '../render/vfx';
+import type { Nanite, NaniteOptions } from '../render/nanite';
+import type { MeshDef } from '../meshes';
 import type { Color, Model, Texture } from '../types';
 export interface GameOptions {
     /** A canvas element, a CSS selector, or leave out to make a full-window canvas. */
@@ -50,6 +52,8 @@ export declare class Game {
     loadTexture(url: string): Promise<Texture>;
     /** Add a GPU particle emitter (VFX). Simulated in a compute shader, one draw call. */
     vfx(options?: VfxOptions): Vfx;
+    /** Add a Nanite-style virtualized mesh: GPU cluster culling, LOD selection and one draw call. */
+    nanite(mesh: MeshDef, options?: NaniteOptions): Nanite;
     /** Load a .gltf or .glb model. The result can be passed to world.spawn(). */
     loadModel(url: string): Promise<Model>;
     start(): void;

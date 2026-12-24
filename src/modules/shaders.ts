@@ -378,7 +378,7 @@ fn fs(input: B3FullscreenOut) -> @location(0) vec4f {
   let uv = input.uv * 5.0 + (globals.mouse - vec2f(0.5)) * 1.2;
   let n = b3ValueNoise(uv + vec2f(globals.time * 0.12, globals.time * 0.08));
   let ridge = 1.0 - abs(n * 2.0 - 1.0);
-  let color = mix(vec3f(0.015, 0.04, 0.11), vec3f(18.0 / 100.0, 0.82, 0.92), ridge);
+  let color = mix(vec3f(0.015, 0.04, 0.11), vec3f(0.18, 0.82, 0.92), ridge);
   return vec4f(color, 1.0);
 }`),
   example('fbm', 'Fractal clouds', 'Domain-warped fBM clouds with palette coloring.', `@fragment

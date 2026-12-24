@@ -10,6 +10,7 @@ export type { Stick, PointerState, GamepadState } from './core/input';
 export type { LightOptions } from './render/renderer';
 export type { Stats } from './core/stats';
 export { Vfx, type VfxOptions, type VfxBlend, type VfxShape } from './render/vfx';
+export { Nanite, buildNaniteMesh, type NaniteOptions, type NaniteBuildOptions, type NaniteMeshData } from './render/nanite';
 export { loadGLTF, parseGLTF, toModel, type ParsedGLTF } from './gltf';
 export {
   clamp, quatMul, quatFromEuler, quatRotate,

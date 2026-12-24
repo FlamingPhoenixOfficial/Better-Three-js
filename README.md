@@ -65,6 +65,7 @@ game.start();
 - **Data-oriented core.** Entities live in flat typed arrays.
 - **GPU-driven drawing.** A compute shader culls instances on the card, then indirect draws run.
 - **GPU particles (VFX).** `game.vfx()` adds an emitter: a compute shader moves and recycles particles on the card, then one indirect draw paints soft additive or alpha-blended sprites. Up to millions of particles per emitter, set by `max`. Pass `texture` to use your own sprite image (RGB tints, alpha cuts the shape); the default is a soft round glow. Add `sort: true` to an alpha-blended emitter to depth-sort particles far to near before drawing.
+- **Nanite-style geometry.** `game.nanite(mesh)` splits a high-detail mesh into triangle clusters and automatic LOD levels. A compute shader culls clusters and picks the LOD on the GPU by screen-space error, then one indirect draw paints every visible cluster from storage buffers. No vertex or index buffers are bound.
 - **Built-in cameras.** Third-person follow and top-down orbit.
 - **Input.** Keyboard, mouse, touch stick, gamepad.
 - **glTF loader.** `.gltf` and `.glb` models.
@@ -369,6 +370,26 @@ sparks.burst(5000);
 
 Sphere, box and cone spawn distributions are available; cone direction is aligned to +Y. Rotation/spin/turbulence are per-emitter GPU parameters and reuse the existing compact particle record. Drag uses exponential decay for more stable behavior across variable frame times. Capacity is clamped to the active WebGPU storage-buffer and compute-dispatch limits. Particle simulation still scans the configured capacity each frame; choose a sensible `max` for the target device and benchmark on representative hardware.
 
+### Nanite-style virtual geometry
+
+`game.nanite(mesh, options)` turns a high-detail mesh into clusters and a chain of simpler LOD levels (vertex clustering). Each frame a compute shader culls clusters against the camera frustum and picks the coarsest LOD whose world-space error stays under `errorThreshold` pixels. Then one indirect draw paints every visible cluster. All geometry sits in storage buffers, so no vertex or index buffers are bound.
+
+```ts
+const shell = game.nanite(createMesh('Shell', geometry), {
+  at: [0, 1.45, 0],
+  color: 0xff8a3d,
+  clusterSize: 48,   // triangles per cluster, 8..256 (default 64)
+  levels: 4,         // LOD levels including full detail, 1..6 (default 4)
+  ratio: 0.5,        // target triangle ratio per level (default 0.5)
+  errorThreshold: 6, // screen-space error in pixels (default 2)
+});
+shell.set({ rot: [0.18, angle, 0] }); // move, rotate, scale, recolor or hide
+// shell.triangles, shell.clusterCount, shell.lodCount, shell.lodTriangles
+// shell.dispose()
+```
+
+`buildNaniteMesh(geometry, options)` exposes the pure CPU clustering/LOD builder for tests or pre-baking. The built-in Nanite shader shades with the scene light, ambient light and shadow map, and uses the one tint color. Geometry is static (no skinning or morph targets), and simplification uses vertex clustering, so UVs and normals are averaged per cell. Each Nanite object costs one compute pass and one draw call. The docs site has a Nanite demo with 37,632 triangles and 4 LOD levels where the camera moves in and out to show LOD switches.
+
 ### Animation and spatial queries
 
 ```js
@@ -465,7 +486,7 @@ This serializes scene data; it does not automatically capture GPU resources, liv
 ## Docs and demos
 
 - Docs site and live playground: https://flamingphoenixofficial.github.io/Better-Three-js/\n- Live WGSL shader editor: https://flamingphoenixofficial.github.io/Better-Three-js/shader-playground.html
-- The playground runs the library from source with uncapped frame pacing: spinning cube, textured cube, glTF model, 50,000 instanced cubes, VFX particles, a bloom + depth-of-field demo, and a small top-down game. The stats overlay shows real GPU-synced FPS.
+- The playground runs the library from source with uncapped frame pacing: spinning cube, textured cube, glTF model, 50,000 instanced cubes, VFX particles, a bloom + depth-of-field demo, a Nanite virtual geometry demo, and a small top-down game. The stats overlay shows real GPU-synced FPS.
 - The WGSL shader playground has 13 editable examples and an uncapped live preview with compile timing.
 - Benchmark numbers and method: [BENCHMARKS.md](./BENCHMARKS.md)
 
@@ -475,6 +496,7 @@ This serializes scene data; it does not automatically capture GPU resources, liv
 - glTF files are merged into one mesh with the first material's color and texture.
   Metallic-roughness maps, skinning and animation are not read yet.
 - VFX particles are not depth-sorted by default. Additive blending is the default; for smoke and dust use `blend: 'alpha'`, and add `sort: true` to draw far particles first.
+- Nanite geometry is static and uses one tint color. Simplification is vertex clustering and does not keep sharp UV seams, hard edges or skinning. Clusters under one triangle stay at full detail.
 - Not in 0.1: 2D engine, visual editor, full physics, networking, publishing to npmjs.com or GitHub Packages.
 
 ## Develop
@@ -497,7 +519,7 @@ npm run release -- 0.1.0   # build, commit dist/, create tag v0.1.0 (then: git p
 
 ## GPU profiling and fair comparisons
 
-`createGame({ uncapped: true })` removes the wait for the display refresh: each frame starts when `device.queue.onSubmittedWorkDone()` resolves for the previous one. The stats overlay then reports real frame throughput (for example 170 FPS on a simple scene) instead of a fixed display-rate 60. The canvas is still presented at the monitor refresh rate, so motion on screen stays limited by the display unless the browser allows uncapped presentation; uncapped mode measures what the CPU and GPU can actually produce. Use it for demos and profiling; leave it off for normal gameplay if you want frames to follow the display.
+`createGame({ uncapped: true })` removes the wait for the display refresh: each frame starts when `device.queue.onSubmittedWorkDone()` resolves for the previous one. The stats overlay then reports real frame throughput (for example 170 FPS on a simple scene) instead of a fixed display-rate 60. The canvas is still presented at the monitor refresh rate, so motion on screen stays limited by the display unless the browser allows uncapped presentation; uncapped mode measures what the CPU and GPU can actually produce. Use it for demos and profiling; leave it off for normal gameplay if you want frames to follow the display. Uncapped frames pause while the browser tab is hidden and resume when it becomes visible again; `game.dispose()` closes the loop's message channel.
 
 The renderer exposes CPU encoding/submission time (`cpuMs`), timestamp-query GPU timings for culling, shadow and main passes (`gpuCullMs`, `gpuShadowMs`, `gpuMainMs`), total measured GPU time (`gpuMs`), active batch count and candidate instances submitted to culling. GPU timings are asynchronous and are available only when the adapter/device supports timestamp queries. The on-screen stats overlay reports the same breakdown.
 

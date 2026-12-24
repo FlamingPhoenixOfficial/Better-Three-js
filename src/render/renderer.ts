@@ -9,6 +9,8 @@ import { toRgba } from '../core/color';
 import { CULL_WGSL, MAIN_WGSL } from './shaders';
 import { VFX_DRAW_WGSL, VFX_SIM_WGSL, VFX_SORT_WGSL } from './vfx-shaders';
 import { Vfx, type VfxBlend, type VfxHost, type VfxOptions } from './vfx';
+import { NANITE_CULL_WGSL, NANITE_DRAW_WGSL } from './nanite-shaders';
+import { Nanite, type NaniteHost, type NaniteOptions } from './nanite';
 import type { Texture } from '../types';
 import type { GPU } from '../gpu/device';
 import { MaterialSystem, type ShaderMaterial, type MeshShaderMaterial, type ShaderMaterialDescriptor } from '../modules/materials';
@@ -74,6 +76,7 @@ export class Renderer {
   /** Default VFX sprite: a soft round glow. */
   readonly glowTexture: Texture;
   readonly vfxList: Vfx[] = [];
+  readonly naniteList: Nanite[] = [];
   drawCalls = 0;
   /** CPU time spent encoding/submitting the latest frame, in ms. */
   cpuMs = 0;
@@ -102,6 +105,8 @@ export class Renderer {
   private readonly vfxSimPipeline: GPUComputePipeline;
   private readonly vfxPipelines: Record<VfxBlend, GPURenderPipeline>;
   private readonly vfxHost: VfxHost;
+  private readonly naniteHost: NaniteHost;
+  private naniteProjScale = 1 / Math.tan((55 * Math.PI) / 360);
   private readonly querySet: GPUQuerySet | null = null;
   private readonly queryResolve: GPUBuffer | null = null;
   private readonly queryRead: GPUBuffer | null = null;
@@ -353,6 +358,47 @@ export class Renderer {
       remove: (vfx) => {
         const i = this.vfxList.indexOf(vfx);
         if (i >= 0) this.vfxList.splice(i, 1);
+      },
+    };
+
+    // Nanite-style virtual geometry: GPU cluster culling + LOD pick + one indirect draw.
+    const naniteCullModule = device.createShaderModule({ code: NANITE_CULL_WGSL, label: 'nanite-cull' });
+    const naniteCullPipeline = device.createComputePipeline({
+      layout: 'auto',
+      label: 'nanite-cull',
+      compute: { module: naniteCullModule, entryPoint: 'main' },
+    });
+    const naniteDrawModule = device.createShaderModule({ code: NANITE_DRAW_WGSL, label: 'nanite-draw' });
+    const naniteDrawPipeline = device.createRenderPipeline({
+      layout: 'auto',
+      label: 'nanite-draw',
+      vertex: { module: naniteDrawModule, entryPoint: 'vs' },
+      fragment: { module: naniteDrawModule, entryPoint: 'fs', targets: [{ format: gpu.format }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+    });
+    this.naniteHost = {
+      device,
+      cullLayout: naniteCullPipeline.getBindGroupLayout(1),
+      drawLayout: naniteDrawPipeline.getBindGroupLayout(1),
+      cullCameraBind: device.createBindGroup({
+        layout: naniteCullPipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: this.cameraBuffer } }],
+      }),
+      drawCameraBind: device.createBindGroup({
+        layout: naniteDrawPipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.cameraBuffer } },
+          { binding: 1, resource: this.shadowView },
+          { binding: 2, resource: this.shadowSampler },
+        ],
+      }),
+      cullPipeline: naniteCullPipeline,
+      drawPipeline: naniteDrawPipeline,
+      screenScale: () => 0.5 * Math.max(1, this.height) * this.naniteProjScale,
+      remove: (nanite) => {
+        const i = this.naniteList.indexOf(nanite);
+        if (i >= 0) this.naniteList.splice(i, 1);
       },
     };
 
@@ -611,6 +657,7 @@ export class Renderer {
     const aspect = Math.max(1, this.width) / Math.max(1, this.height);
     this.cameraNear = near;
     this.cameraFar = far;
+    this.naniteProjScale = 1 / Math.tan(fovY * 0.5);
     const view = mat4LookAt(eye, target);
     const proj = mat4Perspective(fovY, aspect, near, far);
     const vp = mat4Multiply(proj, view);
@@ -649,6 +696,13 @@ export class Renderer {
     return vfx;
   }
 
+  /** Add a Nanite-style virtualized mesh: GPU cluster culling, LOD selection and one indirect draw. */
+  createNanite(mesh: MeshDef, options: NaniteOptions = {}): Nanite {
+    const nanite = new Nanite(this.naniteHost, mesh, options);
+    this.naniteList.push(nanite);
+    return nanite;
+  }
+
   /** Current sampleable depth texture, useful for depth-aware post-processing. */
   get depthTextureResource(): GPUTexture | null {
     return this.depthTexture;
@@ -670,6 +724,7 @@ export class Renderer {
     const enc = this.device.createCommandEncoder();
     // VFX simulation runs before culling and drawing so the args are ready.
     for (const v of this.vfxList) v.simulate(enc, dt);
+    for (const n of this.naniteList) n.simulate(enc);
     if (active.length > 0) {
       for (const b of active) {
         this.argsReset[0] = b.indexCount;
@@ -767,6 +822,9 @@ export class Renderer {
         draws++;
       }
     }
+    for (const n of this.naniteList) {
+      if (n.draw(pass)) draws++;
+    }
     // Particles draw after opaque geometry: depth-tested, not depth-writing.
     for (const v of this.vfxList) {
       if (v.draw(pass)) draws++;
@@ -813,6 +871,7 @@ export class Renderer {
 
   destroy(): void {
     for (const v of [...this.vfxList]) v.dispose();
+    for (const n of [...this.naniteList]) n.dispose();
     for (const b of this.batches) {
       b.vertexBuffer.destroy();
       b.indexBuffer.destroy();
