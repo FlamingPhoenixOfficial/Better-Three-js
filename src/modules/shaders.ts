@@ -77,12 +77,12 @@ export async function createFullscreenPipeline(
     throw new TypeError('A valid GPUTextureFormat is required.');
   }
   const label = options.label ?? 'b3-fullscreen-pipeline';
-  const module = await compileWGSL(device, fragmentCode, { label });
-  const vertex = await compileWGSL(device, WGSL_FULLSCREEN_VERTEX, { label: `${label}-vertex` });
+  // Keep the shared vertex output struct and both entry points in one module.
+  const module = await compileWGSL(device, `${WGSL_FULLSCREEN_VERTEX}\\n${fragmentCode}`, { label });
   return device.createRenderPipelineAsync({
     label,
     layout: 'auto',
-    vertex: { module: vertex, entryPoint: options.vertexEntryPoint ?? 'b3FullscreenVertex' },
+    vertex: { module, entryPoint: options.vertexEntryPoint ?? 'b3FullscreenVertex' },
     fragment: {
       module,
       entryPoint: options.fragmentEntryPoint ?? 'fs',
