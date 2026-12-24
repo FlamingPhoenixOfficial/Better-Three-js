@@ -18,6 +18,8 @@ export default defineConfig({
         gltf: 'src/gltf.ts',
         animation: 'src/modules/animation.ts',
         spatial: 'src/modules/spatial.ts',
+        ecs: 'src/modules/ecs.ts',
+        pathfinding: 'src/modules/pathfinding.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },
