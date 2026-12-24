@@ -13,7 +13,7 @@ export default defineConfig({
       { find: /^better-three-js\/physics$/, replacement: src('modules/physics.ts') },
       { find: /^better-three-js\/audio$/, replacement: src('modules/audio.ts') },
       { find: /^better-three-js\/save$/, replacement: src('modules/save.ts') },
-      { find: /^better-three-js\\/shaders$/, replacement: src('modules/shaders.ts') },
+      { find: /^better-three-js\/shaders$/, replacement: src('modules/shaders.ts') },
       { find: /^better-three-js$/, replacement: src('index.ts') },
     ],
   },
