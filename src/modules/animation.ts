@@ -34,7 +34,6 @@ export class Tween {
   private readonly from: NumericProperties;
   private readonly to: NumericProperties;
   private elapsed = 0;
-  private iteration = 0;
   private completed = false;
   private cancelled = false;
 
@@ -85,7 +84,6 @@ export class Tween {
       this.options.onComplete?.();
       return true;
     }
-    this.iteration = rawIteration;
     const local = Math.min(1, (activeTime - rawIteration * duration) / duration);
     const progress = this.options.yoyo && rawIteration % 2 === 1 ? 1 - local : local;
     this.apply(progress);
@@ -111,7 +109,7 @@ export class TweenManager {
   }
 
   update(dt: number): void {
-    for (const tween of this.tweens) {
+    for (const tween of [...this.tweens]) {
       if (tween.update(dt)) this.tweens.delete(tween);
     }
   }
