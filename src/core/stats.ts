@@ -8,11 +8,21 @@ export class Stats {
   drawCalls = 0;
   particles = 0;
   gpuMs = 0;
+  cpuMs = 0;
+  gpuCullMs = 0;
+  gpuShadowMs = 0;
+  gpuMainMs = 0;
+  batches = 0;
+  instances = 0;
   private el: HTMLDivElement | null = null;
   private frames = 0;
   private acc = 0;
   private gpuAcc = 0;
   private gpuN = 0;
+  private cpuAcc = 0;
+  private gpuCullAcc = 0;
+  private gpuShadowAcc = 0;
+  private gpuMainAcc = 0;
   private visible = false;
 
   get shown(): boolean {
@@ -47,9 +57,25 @@ export class Stats {
     else this.show();
   }
 
-  tick(frameDt: number, objects: number, drawCalls: number, particles = 0, gpuMs = 0): void {
+  tick(
+    frameDt: number,
+    objects: number,
+    drawCalls: number,
+    particles = 0,
+    gpuMs = 0,
+    cpuMs = 0,
+    gpuCullMs = 0,
+    gpuShadowMs = 0,
+    gpuMainMs = 0,
+    batches = 0,
+    instances = 0,
+  ): void {
     this.frames++;
     this.acc += frameDt;
+    this.cpuAcc += cpuMs;
+    this.gpuCullAcc += gpuCullMs;
+    this.gpuShadowAcc += gpuShadowMs;
+    this.gpuMainAcc += gpuMainMs;
     if (gpuMs > 0) {
       this.gpuAcc += gpuMs;
       this.gpuN++;
@@ -61,14 +87,25 @@ export class Stats {
     this.drawCalls = drawCalls;
     this.particles = particles;
     this.gpuMs = this.gpuN > 0 ? this.gpuAcc / this.gpuN : 0;
+    this.cpuMs = this.frames > 0 ? this.cpuAcc / this.frames : 0;
+    this.gpuCullMs = this.frames > 0 ? this.gpuCullAcc / this.frames : 0;
+    this.gpuShadowMs = this.frames > 0 ? this.gpuShadowAcc / this.frames : 0;
+    this.gpuMainMs = this.frames > 0 ? this.gpuMainAcc / this.frames : 0;
+    this.batches = batches;
+    this.instances = instances;
     this.frames = 0;
     this.acc = 0;
     this.gpuAcc = 0;
     this.gpuN = 0;
+    this.cpuAcc = 0;
+    this.gpuCullAcc = 0;
+    this.gpuShadowAcc = 0;
+    this.gpuMainAcc = 0;
     if (this.el) {
-      let text = `${this.fps.toFixed(0)} FPS · ${this.frameMs.toFixed(1)} ms · ${this.objects} objects · ${this.drawCalls} draw calls`;
+      let text = `${this.fps.toFixed(0)} FPS · ${this.frameMs.toFixed(1)} ms · CPU ${this.cpuMs.toFixed(1)} ms · ${this.objects} objects · ${this.drawCalls} draws`;
+      if (this.batches > 0) text += ` · ${this.batches} batches / ${this.instances} instances`;
       if (this.particles > 0) text += ` · ${this.particles} particles`;
-      if (this.gpuMs > 0) text += ` · GPU ${this.gpuMs.toFixed(1)} ms`;
+      if (this.gpuMs > 0) text += ` · GPU ${this.gpuMs.toFixed(2)} ms (cull ${this.gpuCullMs.toFixed(2)} / shadow ${this.gpuShadowMs.toFixed(2)} / main ${this.gpuMainMs.toFixed(2)})`;
       this.el.textContent = text;
     }
   }
