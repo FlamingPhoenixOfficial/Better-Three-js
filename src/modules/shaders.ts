@@ -8,9 +8,9 @@ export function normalizeWGSLSource(source: string): { code: string; replacement
   const substitutions: [RegExp, string][] = [
     [/\\uFEFF/g, ''],
     [/\\u00A0/g, ' '],
-    [/[‘’‚‛]/g, "'"],
-    [/[“”„‟]/g, '"'],
-    [/[‐-―−]/g, '-'],
+    [/[\u2018\u2019\u201A\u201B]/g, "'"],
+    [/[\u201C\u201D\u201E\u201F]/g, '"'],
+    [/[\u2010-\u2015\u2212]/g, '-'],
     [/\u2026/g, '...'],
     [/\u2192/g, '->'],
   ];
