@@ -24,3 +24,5 @@ export { createFullscreenPass, createComputePass, WGSL_BLOOM_THRESHOLD, WGSL_GAU
 export { RenderGraph, CompiledRenderGraph, type GraphTextureHandle, type GraphPassDescriptor, type GraphPassContext } from './modules/render-graph';
 
 // Optional utility modules; imported from dedicated subpaths to keep the core lean.
+
+export { createEnvironmentMap, WGSL_EQUIRECT_TO_CUBE, WGSL_ENVIRONMENT_PREFILTER, type EnvironmentMap, type EnvironmentMapOptions } from './modules/environment';
