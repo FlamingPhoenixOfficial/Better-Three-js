@@ -17,7 +17,8 @@
       "better-three-js/ecs": ["./src/modules/ecs.ts"],
       "better-three-js/pathfinding": ["./src/modules/pathfinding.ts"],
       "better-three-js/collision": ["./src/modules/collision.ts"],
-      "better-three-js/scene": ["./src/modules/scene.ts"]
+      "better-three-js/scene": ["./src/modules/scene.ts"],
+      "better-three-js/shaders": ["./src/modules/shaders.ts"]
     },
     "strict": true,
     "noUnusedLocals": true,
