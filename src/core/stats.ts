@@ -73,11 +73,11 @@ export class Stats {
     this.frames++;
     this.acc += frameDt;
     this.cpuAcc += cpuMs;
-    this.gpuCullAcc += gpuCullMs;
-    this.gpuShadowAcc += gpuShadowMs;
-    this.gpuMainAcc += gpuMainMs;
     if (gpuMs > 0) {
       this.gpuAcc += gpuMs;
+      this.gpuCullAcc += gpuCullMs;
+      this.gpuShadowAcc += gpuShadowMs;
+      this.gpuMainAcc += gpuMainMs;
       this.gpuN++;
     }
     if (this.acc < 0.5) return;
@@ -88,9 +88,9 @@ export class Stats {
     this.particles = particles;
     this.gpuMs = this.gpuN > 0 ? this.gpuAcc / this.gpuN : 0;
     this.cpuMs = this.frames > 0 ? this.cpuAcc / this.frames : 0;
-    this.gpuCullMs = this.frames > 0 ? this.gpuCullAcc / this.frames : 0;
-    this.gpuShadowMs = this.frames > 0 ? this.gpuShadowAcc / this.frames : 0;
-    this.gpuMainMs = this.frames > 0 ? this.gpuMainAcc / this.frames : 0;
+    this.gpuCullMs = this.gpuN > 0 ? this.gpuCullAcc / this.gpuN : 0;
+    this.gpuShadowMs = this.gpuN > 0 ? this.gpuShadowAcc / this.gpuN : 0;
+    this.gpuMainMs = this.gpuN > 0 ? this.gpuMainAcc / this.gpuN : 0;
     this.batches = batches;
     this.instances = instances;
     this.frames = 0;
