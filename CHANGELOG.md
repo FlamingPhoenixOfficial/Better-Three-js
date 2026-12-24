@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.4 - 2026-12-24
+
+Shader toolkit, examples and uncapped frame rate:
+
+- Shader toolkit (`better-three-js/shaders`) adds `WGSL_FBM` (`b3Fbm`, `b3Ridged`, `b3Warp`), `WGSL_SDF` (`b3Rotate2D`, `b3SdCircle`, `b3SdBox`, `b3SdSegment`, `b3Smin`, `b3Smax`), `WGSL_PALETTE` (`b3Palette`, `b3SrgbToLinear`, `b3LinearToSrgb`) and `b3CellRandom` / `b3Voronoi` in `WGSL_NOISE`.
+- New `WGSL_SHADER_EXAMPLES`: 13 runnable fragment shaders (Aurora, Plasma, Noise field, Fractal clouds, Voronoi cells, Metaballs, Raymarched orbs, Mandelbrot zoom, Warp tunnel, Lava flow, Kaleidoscope, Starfield, Synthwave grid).
+- Live WGSL playground rebuilt around the examples: preset list with descriptions, all helper chunks added automatically, compile timing, Ctrl+Enter to compile, Copy source, and an uncapped preview with a live FPS readout.
+- New `createGame({ uncapped: true })`: frames start when the GPU finishes the last one, so the stats overlay shows real throughput instead of a fixed 60 FPS. The docs site playground and the shader preview use it.
+- New tests for the helper chunks and examples.
+
 ## v0.1.3 - 2026-12-24
 
 Post-processing, new modules and polish:

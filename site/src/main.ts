@@ -334,7 +334,9 @@ function switchDemo(key: string): void {
 
 async function main(): Promise<void> {
   try {
-    game = await createGame({ canvas, background: 0x0e1420 });
+    // Uncapped: each frame starts when the GPU finishes the last one, so the
+    // stats overlay shows real throughput instead of a fixed display refresh rate.
+    game = await createGame({ canvas, background: 0x0e1420, uncapped: true });
     (window as unknown as { betterGame: Game }).betterGame = game;
     game.renderer.device.addEventListener('uncapturederror', (event) => {
       reportRuntimeError(event.error.message);

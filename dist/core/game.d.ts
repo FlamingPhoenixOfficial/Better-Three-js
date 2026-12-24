@@ -15,6 +15,8 @@ export interface GameOptions {
     pixelRatio?: number;
     background?: Color;
     fov?: number;
+    /** Run without display vsync. A new frame starts when the GPU finishes the last one. */
+    uncapped?: boolean;
 }
 export type UpdateFn = (dt: number, time: number) => void;
 export declare class Game {

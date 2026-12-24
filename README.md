@@ -70,6 +70,7 @@ game.start();
 - **glTF loader.** `.gltf` and `.glb` models.
 - **Directional shadows.** One shadow map with a soft 3x3 edge.
 - **Renderer-managed post-processing.** `game.renderer.configurePostProcessing()` adds bloom, depth of field, ACES tone mapping, exposure, vignette and chromatic aberration to the built scene. Off until you ask for it.
+- **Uncapped frame rate.** `createGame({ uncapped: true })` starts each frame when the GPU finishes the last one. The stats overlay then shows real throughput instead of a fixed 60 FPS.
 - **Small core, optional parts.** Extra entry points load only when used.
 
 ## Optional modules
@@ -91,7 +92,10 @@ import { createPbrMeshMaterial } from 'better-three-js/pbr';
 import { createEnvironmentMap } from 'better-three-js/environment';
 import { RenderGraph } from 'better-three-js/render-graph';
 import { createFullscreenPass, createComputePass } from 'better-three-js/post-processing';
-import { compileWGSL, WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX } from 'better-three-js/shaders';
+import {
+  compileWGSL, WGSL_NOISE, WGSL_FBM, WGSL_SDF, WGSL_PALETTE, WGSL_COLOR,
+  WGSL_FULLSCREEN_VERTEX, WGSL_SHADER_EXAMPLES,
+} from 'better-three-js/shaders';
 ```
 
 ### Custom WGSL shaders
@@ -131,6 +135,18 @@ const pipeline = await createFullscreenPipeline(game.renderer.device, fragmentSo
 ```
 
 `createFullscreenPipeline()` composes the shared full-screen vertex stage with your fragment source and creates an auto-layout render pipeline. It is useful for post-processing, procedural backgrounds and full-screen effects; bind groups and render targets remain under your control. Compilation errors throw `ShaderCompilationError` with line/column diagnostics. Try the [live WGSL playground](https://flamingphoenixofficial.github.io/Better-Three-js/shader-playground.html) to edit and preview shaders in a WebGPU browser.
+
+Reusable WGSL helper chunks (concatenate the ones you need before your fragment stage):
+
+- `WGSL_FULLSCREEN_VERTEX`: the shared fullscreen triangle and `B3FullscreenOut` (`uv` with 0,0 at the top left).
+- `WGSL_NOISE`: hash, `b3Random`, `b3ValueNoise`, `b3CellRandom` and `b3Voronoi` (nearest and second nearest cell distances).
+- `WGSL_FBM`: `b3Fbm` (5 octaves), `b3Ridged` (bright ridges) and `b3Warp` (domain warp offset).
+- `WGSL_SDF`: `b3Rotate2D`, `b3SdCircle`, `b3SdBox`, `b3SdSegment`, `b3Smin` and `b3Smax` smooth blends.
+- `WGSL_PALETTE`: `b3Palette` cosine palette, plus `b3SrgbToLinear` and `b3LinearToSrgb`.
+- `WGSL_COLOR`: HSV conversion, luminance, Fresnel and ACES tone mapping.
+- `WGSL_SHADER_EXAMPLES`: 13 ready-to-run fragment examples (Aurora, Plasma, Noise field, Fractal clouds, Voronoi cells, Metaballs, Raymarched orbs, Mandelbrot zoom, Warp tunnel, Lava flow, Kaleidoscope, Starfield, Synthwave grid). Each has `id`, `name`, `description` and `code`; the code expects a 32-byte `globals` uniform (time, resolution, mouse).
+
+The [live WGSL playground](https://flamingphoenixofficial.github.io/Better-Three-js/shader-playground.html) loads all 13 examples, adds every helper chunk to your source, shows compile time and diagnostics, supports Ctrl+Enter to compile and a Copy source button, and previews the shader uncapped with a live FPS readout.
 
 ### Shader materials
 
@@ -449,7 +465,8 @@ This serializes scene data; it does not automatically capture GPU resources, liv
 ## Docs and demos
 
 - Docs site and live playground: https://flamingphoenixofficial.github.io/Better-Three-js/\n- Live WGSL shader editor: https://flamingphoenixofficial.github.io/Better-Three-js/shader-playground.html
-- The playground runs the library from source: spinning cube, textured cube, glTF model, 50,000 instanced cubes, VFX particles, a bloom + depth-of-field demo, and a small top-down game.
+- The playground runs the library from source with uncapped frame pacing: spinning cube, textured cube, glTF model, 50,000 instanced cubes, VFX particles, a bloom + depth-of-field demo, and a small top-down game. The stats overlay shows real GPU-synced FPS.
+- The WGSL shader playground has 13 editable examples and an uncapped live preview with compile timing.
 - Benchmark numbers and method: [BENCHMARKS.md](./BENCHMARKS.md)
 
 ## Limits in 0.1
@@ -479,6 +496,8 @@ npm run release -- 0.1.0   # build, commit dist/, create tag v0.1.0 (then: git p
 ```
 
 ## GPU profiling and fair comparisons
+
+`createGame({ uncapped: true })` removes the wait for the display refresh: each frame starts when `device.queue.onSubmittedWorkDone()` resolves for the previous one. The stats overlay then reports real frame throughput (for example 170 FPS on a simple scene) instead of a fixed display-rate 60. The canvas is still presented at the monitor refresh rate, so motion on screen stays limited by the display unless the browser allows uncapped presentation; uncapped mode measures what the CPU and GPU can actually produce. Use it for demos and profiling; leave it off for normal gameplay if you want frames to follow the display.
 
 The renderer exposes CPU encoding/submission time (`cpuMs`), timestamp-query GPU timings for culling, shadow and main passes (`gpuCullMs`, `gpuShadowMs`, `gpuMainMs`), total measured GPU time (`gpuMs`), active batch count and candidate instances submitted to culling. GPU timings are asynchronous and are available only when the adapter/device supports timestamp queries. The on-screen stats overlay reports the same breakdown.
 

@@ -2091,27 +2091,50 @@ var ut = class {
 	last = 0;
 	acc = 0;
 	running = !1;
-	constructor(e, t, n) {
-		this.update = e, this.render = t, this.step = n;
+	uncapped;
+	wait;
+	channel = null;
+	timer = null;
+	constructor(e, t, n, r = {}) {
+		this.update = e, this.render = t, this.step = n, this.uncapped = r.uncapped ?? !1, this.wait = r.wait;
 	}
 	get isRunning() {
 		return this.running;
 	}
 	start() {
-		this.running || (this.running = !0, this.last = performance.now(), this.acc = 0, this.raf = requestAnimationFrame(this.frame));
+		this.running || (this.running = !0, this.last = performance.now(), this.acc = 0, this.uncapped ? this.schedule() : this.raf = requestAnimationFrame(this.frame));
 	}
 	stop() {
-		this.running && (this.running = !1, cancelAnimationFrame(this.raf));
+		this.running && (this.running = !1, cancelAnimationFrame(this.raf), this.timer !== null && (clearTimeout(this.timer), this.timer = null));
+	}
+	schedule() {
+		this.channel ? this.channel.port2.postMessage(0) : typeof MessageChannel < "u" ? (this.channel = new MessageChannel(), this.channel.port1.onmessage = () => {
+			this.uncappedFrame();
+		}, this.channel.port2.postMessage(0)) : this.timer = setTimeout(() => {
+			this.timer = null, this.uncappedFrame();
+		}, 0);
+	}
+	async uncappedFrame() {
+		if (this.running) {
+			if (this.advance(performance.now()), this.wait) try {
+				await this.wait();
+			} catch {
+				this.running = !1;
+				return;
+			}
+			this.running && this.schedule();
+		}
 	}
 	frame = (e) => {
-		if (!this.running) return;
-		this.raf = requestAnimationFrame(this.frame);
+		this.running && (this.raf = requestAnimationFrame(this.frame), this.advance(e));
+	};
+	advance(e) {
 		let t = (e - this.last) / 1e3;
 		this.last = e, t > 0 || (t = 0), t > .25 && (t = .25), this.acc += t;
 		let n = 0;
 		for (; this.acc >= this.step && n < 8;) this.update(this.step), this.acc -= this.step, n++;
 		n === 8 && (this.acc = 0), this.render(t);
-	};
+	}
 }, $ = class {
 	canvas;
 	world;
@@ -2139,7 +2162,10 @@ var ut = class {
 	lastAttrH = 0;
 	cssLocked = !1;
 	constructor(e, t, n = {}, r = !1) {
-		this.canvas = t, this.ownsCanvas = r, this.renderer = new ot(e), this.world = new X(this.renderer), this.cameras = new Z(this.world), n.fov !== void 0 && (this.cameras.rig.fov = n.fov), n.background !== void 0 && this.background(n.background), this.input = new ut(t), this.stats = new dt(), this.pixelRatio = n.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2), this.loop = new en((e) => this.update(e), (e) => this.frame(e), n.fixedStep ?? 1 / 60);
+		this.canvas = t, this.ownsCanvas = r, this.renderer = new ot(e), this.world = new X(this.renderer), this.cameras = new Z(this.world), n.fov !== void 0 && (this.cameras.rig.fov = n.fov), n.background !== void 0 && this.background(n.background), this.input = new ut(t), this.stats = new dt(), this.pixelRatio = n.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2), this.loop = new en((e) => this.update(e), (e) => this.frame(e), n.fixedStep ?? 1 / 60, {
+			uncapped: n.uncapped ?? !1,
+			wait: () => this.renderer.device.queue.onSubmittedWorkDone()
+		});
 	}
 	get isRunning() {
 		return this.loop.isRunning;

@@ -1,60 +1,8 @@
 import { MaterialSystem, type ShaderMaterial } from 'better-three-js/materials';
-import { normalizeWGSLSource, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX, WGSL_NOISE } from 'better-three-js/shaders';
-
-const presets: Record<string, string> = {
-  aurora: `struct Globals {
-  time: f32,
-  resolution: vec2f,
-  mouse: vec2f,
-}
-@group(0) @binding(0) var<uniform> globals: Globals;
-
-@fragment
-fn fs(input: B3FullscreenOut) -> @location(0) vec4f {
-  let uv = input.uv;
-  let aspect = globals.resolution.x / max(globals.resolution.y, 1.0);
-  let p = (uv - vec2f(0.5)) * vec2f(aspect, 1.0);
-  let drift = globals.time * 0.18 + (globals.mouse.x - 0.5) * 0.9;
-  let wave = sin(p.x * 7.0 + drift + sin(p.y * 5.0 - drift) * 1.4);
-  let band = exp(-abs(p.y - wave * 0.12 - 0.12) * 13.0);
-  let glow = exp(-abs(p.y + wave * 0.08 + 0.18) * 8.0);
-  let hue = 0.48 + 0.16 * sin(globals.time * 0.12 + p.x * 1.8);
-  let color = b3HsvToRgb(vec3f(hue, 0.72, 0.18 + band * 0.9 + glow * 0.45));
-  return vec4f(color, 1.0);
-}`,
-  plasma: `struct Globals {
-  time: f32,
-  resolution: vec2f,
-  mouse: vec2f,
-}
-@group(0) @binding(0) var<uniform> globals: Globals;
-
-@fragment
-fn fs(input: B3FullscreenOut) -> @location(0) vec4f {
-  let uv = input.uv;
-  let t = globals.time * 0.7;
-  let v = sin(uv.x * 10.0 + t) + sin(uv.y * 12.0 - t);
-  let v2 = sin((uv.x + uv.y) * 8.0 + t * 1.3);
-  let hue = fract((v + v2 + 3.0) * 0.13);
-  let color = b3HsvToRgb(vec3f(hue, 0.82, 0.25 + 0.75 * abs(sin(v * 0.8))));
-  return vec4f(color, 1.0);
-}`,
-  noise: `struct Globals {
-  time: f32,
-  resolution: vec2f,
-  mouse: vec2f,
-}
-@group(0) @binding(0) var<uniform> globals: Globals;
-
-@fragment
-fn fs(input: B3FullscreenOut) -> @location(0) vec4f {
-  let uv = input.uv * 5.0 + (globals.mouse - vec2f(0.5)) * 1.2;
-  let n = b3ValueNoise(uv + vec2f(globals.time * 0.12, globals.time * 0.08));
-  let ridge = 1.0 - abs(n * 2.0 - 1.0);
-  let color = mix(vec3f(0.015, 0.04, 0.11), vec3f(0.18, 0.82, 0.92), ridge);
-  return vec4f(color, 1.0);
-}`,
-};
+import {
+  WGSL_COLOR, WGSL_FBM, WGSL_FULLSCREEN_VERTEX, WGSL_NOISE, WGSL_PALETTE, WGSL_SDF,
+  WGSL_SHADER_EXAMPLES, normalizeWGSLSource,
+} from 'better-three-js/shaders';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#preview')!;
 const editor = document.querySelector<HTMLTextAreaElement>('#source')!;
@@ -62,8 +10,19 @@ const status = document.querySelector<HTMLElement>('#status')!;
 const diagnostics = document.querySelector<HTMLElement>('#diagnostics')!;
 const lineCount = document.querySelector<HTMLElement>('#line-count')!;
 const preset = document.querySelector<HTMLSelectElement>('#preset')!;
+const presetDescription = document.querySelector<HTMLElement>('#preset-description')!;
 const compileButton = document.querySelector<HTMLButtonElement>('#compile')!;
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
+const copyButton = document.querySelector<HTMLButtonElement>('#copy')!;
+const fpsEl = document.querySelector<HTMLElement>('#fps')!;
+
+const examples = new Map(WGSL_SHADER_EXAMPLES.map((item) => [item.id, item]));
+for (const example of WGSL_SHADER_EXAMPLES) {
+  const option = document.createElement('option');
+  option.value = example.id;
+  option.textContent = example.name;
+  preset.append(option);
+}
 
 let device: GPUDevice | null = null;
 let context: GPUCanvasContext | null = null;
@@ -71,9 +30,12 @@ let materialSystem: MaterialSystem | null = null;
 let material: ShaderMaterial | null = null;
 let pointerX = 0.5;
 let pointerY = 0.5;
-let startTime = performance.now();
+const startTime = performance.now();
 let compileGeneration = 0;
-let lastFrame = 0;
+let loopStarted = false;
+let channel: MessageChannel | null = null;
+let frameCount = 0;
+let fpsSince = performance.now();
 
 function setStatus(message: string, kind = ''): void {
   status.textContent = message;
@@ -87,6 +49,13 @@ function showDiagnostics(message: string, isError = false): void {
 
 function updateLineCount(): void {
   lineCount.textContent = `${editor.value.split('\n').length} lines`;
+}
+
+function updateDescription(): void {
+  const example = examples.get(preset.value);
+  presetDescription.textContent = example
+    ? `${example.name}: ${example.description}`
+    : 'Custom shader source. Shared helpers: b3ValueNoise, b3Voronoi, b3Fbm, b3Ridged, b3Warp, b3Palette, b3SdCircle, b3SdBox, b3Smin, b3HsvToRgb, b3Fresnel, b3ToneMapAces.';
 }
 
 function resize(): void {
@@ -105,10 +74,13 @@ async function compile(): Promise<void> {
   compileButton.disabled = true;
   setStatus('Compiling WGSL…');
   showDiagnostics('Requesting compiler diagnostics…');
+  const started = performance.now();
   try {
     const normalized = normalizeWGSLSource(editor.value);
     const nextMaterial = await materialSystem.create({
-      code: `${WGSL_FULLSCREEN_VERTEX}\n${WGSL_COLOR}\n${WGSL_NOISE}\n${normalized.code}`,
+      code: [
+        WGSL_FULLSCREEN_VERTEX, WGSL_COLOR, WGSL_NOISE, WGSL_FBM, WGSL_SDF, WGSL_PALETTE, normalized.code,
+      ].join('\n'),
       format: navigator.gpu.getPreferredCanvasFormat(),
       vertexEntryPoint: 'b3FullscreenVertex',
       fragmentEntryPoint: 'fs',
@@ -117,10 +89,12 @@ async function compile(): Promise<void> {
     });
     if (generation !== compileGeneration) return;
     material = nextMaterial;
-    setStatus('Compiled successfully', 'ok');
+    const ms = performance.now() - started;
+    setStatus(`Compiled in ${ms.toFixed(1)} ms`, 'ok');
     showDiagnostics(normalized.replacements > 0
-      ? `Compiled successfully. Normalized ${normalized.replacements} rich-text character(s) to WGSL-safe punctuation.`
-      : 'No compilation errors. Pipeline created successfully.');
+      ? `Compiled in ${ms.toFixed(1)} ms. Normalized ${normalized.replacements} rich-text character(s) to WGSL-safe punctuation.`
+      : `Compiled in ${ms.toFixed(1)} ms. Pipeline created successfully.`);
+    startLoop();
   } catch (error) {
     if (generation !== compileGeneration) return;
     const detail = error as Error & { diagnostics?: { lineNum: number; linePos: number; message: string }[] };
@@ -132,12 +106,18 @@ async function compile(): Promise<void> {
   }
 }
 
-function frame(now: number): void {
-  requestAnimationFrame(frame);
-  if (!device || !context || !material) return;
-  if (now - lastFrame < 15) return;
-  lastFrame = now;
+function startLoop(): void {
+  if (loopStarted) return;
+  loopStarted = true;
+  channel = new MessageChannel();
+  channel.port1.onmessage = () => { void frame(); };
+  channel.port2.postMessage(0);
+}
+
+async function frame(): Promise<void> {
+  if (!device || !context || !material || !channel) return;
   resize();
+  const now = performance.now();
   const elapsed = (now - startTime) / 1000;
   const uniforms = new Float32Array(8);
   uniforms[0] = elapsed;
@@ -159,6 +139,32 @@ function frame(now: number): void {
   pass.draw(3);
   pass.end();
   device.queue.submit([encoder.finish()]);
+  try {
+    // Wait for the GPU so the next frame starts as soon as this one is done.
+    // The FPS readout counts completed frames, not display refresh ticks.
+    await device.queue.onSubmittedWorkDone();
+  } catch {
+    return;
+  }
+  frameCount++;
+  const done = performance.now();
+  if (done - fpsSince >= 500) {
+    const fps = (frameCount * 1000) / (done - fpsSince);
+    fpsEl.textContent = `${fps.toFixed(0)} FPS · ${(1000 / Math.max(fps, 0.001)).toFixed(2)} ms`;
+    frameCount = 0;
+    fpsSince = done;
+  }
+  channel.port2.postMessage(0);
+}
+
+function loadPreset(id: string): void {
+  const example = examples.get(id);
+  if (!example) return;
+  preset.value = id;
+  editor.value = example.code;
+  updateLineCount();
+  updateDescription();
+  void compile();
 }
 
 async function main(): Promise<void> {
@@ -175,10 +181,7 @@ async function main(): Promise<void> {
     context = canvas.getContext('webgpu')!;
     context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
     materialSystem = new MaterialSystem(device, navigator.gpu.getPreferredCanvasFormat());
-    editor.value = presets.aurora;
-    updateLineCount();
-    await compile();
-    requestAnimationFrame(frame);
+    loadPreset(WGSL_SHADER_EXAMPLES[0].id);
   } catch (error) {
     setStatus('Device initialization failed', 'error');
     showDiagnostics((error as Error).message, true);
@@ -187,17 +190,26 @@ async function main(): Promise<void> {
 }
 
 compileButton.addEventListener('click', () => void compile());
-resetButton.addEventListener('click', () => {
-  editor.value = presets[preset.value];
-  updateLineCount();
-  void compile();
+resetButton.addEventListener('click', () => loadPreset(preset.value));
+copyButton.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(editor.value);
+    setStatus('Source copied to clipboard', 'ok');
+  } catch {
+    setStatus('Clipboard unavailable. Select the source and copy it.', 'error');
+  }
 });
-preset.addEventListener('change', () => {
-  editor.value = presets[preset.value];
+preset.addEventListener('change', () => loadPreset(preset.value));
+editor.addEventListener('input', () => {
   updateLineCount();
-  void compile();
+  updateDescription();
 });
-editor.addEventListener('input', updateLineCount);
+editor.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+    event.preventDefault();
+    void compile();
+  }
+});
 canvas.addEventListener('pointermove', (event) => {
   const rect = canvas.getBoundingClientRect();
   pointerX = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
