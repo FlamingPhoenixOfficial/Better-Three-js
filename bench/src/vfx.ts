@@ -241,7 +241,7 @@ function vortex(): VfxTest {
       baseScene(game, false);
       const rig = game.cameras.topDown([0, 3, 0], { height: 25, back: 22, yaw: 0.2, fov: 55 });
       const v = game.vfx({
-        max: 250_000, at: [0, 3, 0], spread: 8,
+        max: 250_000, at: [0, 3, 0], spread: 8, shape: 'cone', coneAngle: Math.PI / 3,
         velocity: [0, 1.1, 0], speed: 1.7,
         gravity: [0, -0.25, 0], drag: 0.18,
         life: [2.2, 4.2], size: [0.18, 0.035],
