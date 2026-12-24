@@ -153,7 +153,7 @@ function contactSphereBox(a: StoredCollider, b: StoredCollider): CollisionContac
     faces.sort((left, right) => left.distance - right.distance);
     const face = faces[0];
     normal = [0, 0, 0];
-    normal[face.axis] = face.sign;
+    normal[face.axis] = -face.sign;
     penetration = radius + face.distance;
     point = [...a.position];
     point[face.axis] = b.position[face.axis] + face.sign * half[face.axis];
