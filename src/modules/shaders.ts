@@ -98,7 +98,7 @@ export async function createFullscreenPipeline(
   }
   const label = options.label ?? 'b3-fullscreen-pipeline';
   // Keep the shared vertex output struct and both entry points in one module.
-  const module = await compileWGSL(device, `${WGSL_FULLSCREEN_VERTEX}\\n${fragmentCode}`, { label });
+  const module = await compileWGSL(device, `${WGSL_FULLSCREEN_VERTEX}\n${fragmentCode}`, { label });
   return device.createRenderPipelineAsync({
     label,
     layout: 'auto',
