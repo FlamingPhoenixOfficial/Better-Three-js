@@ -6,8 +6,8 @@
 /** Replace common rich-text punctuation with WGSL-safe ASCII equivalents. */
 export function normalizeWGSLSource(source: string): { code: string; replacements: number } {
   const substitutions: [RegExp, string][] = [
-    [/\\uFEFF/g, ''],
-    [/\\u00A0/g, ' '],
+    [/\uFEFF/g, ''],
+    [/\u00A0/g, ' '],
     [/[\u2018\u2019\u201A\u201B]/g, "'"],
     [/[\u201C\u201D\u201E\u201F]/g, '"'],
     [/[\u2010-\u2015\u2212]/g, '-'],
