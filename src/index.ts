@@ -19,6 +19,7 @@ export {
 export { MaterialSystem, ShaderMaterial, type ShaderMaterialDescriptor, type MeshShaderMaterial, type MaterialTextureSlot, type MaterialSamplerSlot } from './modules/materials';
 export { normalizeWGSLSource, compileWGSL, ShaderCompilationError, WGSL_MESH_MATERIAL, WGSL_PBR_MESH, type ShaderDiagnostic } from './modules/shaders';
 export { createPbrMeshMaterial, type PbrMaterialOptions } from './modules/pbr';
+export { createFullscreenPass, createComputePass, WGSL_BLOOM_THRESHOLD, WGSL_GAUSSIAN_BLUR, WGSL_BLOOM_COMPOSITE, WGSL_DEPTH_OF_FIELD, WGSL_SCREEN_SPACE, type FullscreenPass, type ComputePass } from './modules/post-processing';
 
 export { RenderGraph, CompiledRenderGraph, type GraphTextureHandle, type GraphPassDescriptor, type GraphPassContext } from './modules/render-graph';
 
