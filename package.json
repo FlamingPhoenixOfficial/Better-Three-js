@@ -54,6 +54,10 @@
     "./collision": {
       "types": "./dist/modules/collision.d.ts",
       "import": "./dist/collision.js"
+    },
+    "./scene": {
+      "types": "./dist/modules/scene.d.ts",
+      "import": "./dist/scene.js"
     }
   },
   "files": [

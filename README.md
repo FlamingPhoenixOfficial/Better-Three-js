@@ -152,6 +152,33 @@ const contacts = collisions.detect();
 
 The collision module detects sphere/sphere, axis-aligned box/box, and sphere/box contacts. Layer/mask filtering is mutual: both colliders must opt into the other's layer. Contacts include a normal, point, and penetration depth. This is a detection foundation, not a full rigid-body solver; it does not apply forces, resolve impulses, or support rotated boxes. Detection currently uses a straightforward pairwise pass, suitable for small and medium collider counts.
 
+### Scene serialization and persistence
+
+```ts
+import { createScene, SceneSerializer, saveScene, loadScene } from 'better-three-js/scene';
+
+const scene = {
+  ...createScene('level-one'),
+  entities: [{
+    id: 'player',
+    name: 'Player',
+    components: { Transform: { version: 1, data: { position: [0, 1, 0] } } },
+  }],
+};
+
+const serializer = new SceneSerializer();
+const json = serializer.stringify(scene);
+const restored = serializer.parse(json);
+saveScene('slot-1', restored);
+const loaded = loadScene('slot-1');
+```
+
+Scene documents are renderer-independent JSON data. Entity IDs and parent links are validated; duplicate IDs, missing parents, cycles, unsafe object keys, circular values, non-finite numbers and oversized payloads are rejected. Configure byte, nesting-depth and entity-count limits. Register component schemas to validate data and migrate older component versions, and register explicit scene-format migrations.
+
+Storage helpers accept injected Storage-compatible objects for tests and non-browser hosts, and return safe failure values when browser storage is unavailable or stored data is corrupt.
+
+This serializes scene data; it does not automatically capture GPU resources, live renderer objects, callbacks, or the internal `Game.world`. Applications map runtime entities to and from the stable scene document format.
+
 ## Docs and demos
 
 - Docs site and live playground: https://flamingphoenixofficial.github.io/Better-Three-js/
