@@ -146,7 +146,11 @@ export class Game {
     this.renderer.render(this.clear, dt);
     let particles = 0;
     for (const v of this.renderer.vfxList) particles += v.live;
-    this.stats.tick(dt, this.world.count, this.renderer.drawCalls, particles, this.renderer.gpuMs);
+    this.stats.tick(
+      dt, this.world.count, this.renderer.drawCalls, particles, this.renderer.gpuMs,
+      this.renderer.cpuMs, this.renderer.gpuCullMs, this.renderer.gpuShadowMs,
+      this.renderer.gpuMainMs, this.renderer.activeBatchCount, this.renderer.submittedInstances,
+    );
   }
 
   private resize(): void {
