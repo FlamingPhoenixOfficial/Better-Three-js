@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 
 const src = (path: string) => fileURLToPath(new URL(`./src/${path}`, import.meta.url));
+const site = (path: string) => fileURLToPath(new URL(`./site/${path}`, import.meta.url));
 
 // Docs site and demo playground, deployed to GitHub Pages from main.
 // Renderer-independent modules are aliased too, so the public feature labs
@@ -26,7 +27,10 @@ export default defineConfig(({ command, isPreview }) => ({
       { find: /^better-three-js$/, replacement: src('index.ts') },
     ],
   },
-  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
+  build: {
+    outDir: 'dist', emptyOutDir: true, target: 'es2022',
+    rolldownOptions: { input: { main: site('index.html'), shaderPlayground: site('shader-playground.html') } },
+  },
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },
 }));

@@ -56,6 +56,42 @@ export async function compileWGSL(
   return module;
 }
 
+
+export interface FullscreenPipelineOptions extends ShaderCompileOptions {
+  /** Output format must match the target texture or canvas configuration. */
+  format: GPUTextureFormat;
+  fragmentEntryPoint?: string;
+  vertexEntryPoint?: string;
+}
+
+/**
+ * Compile a fragment shader and create a render pipeline using the toolkit's
+ * full-screen triangle vertex stage. The pipeline uses auto layout.
+ */
+export async function createFullscreenPipeline(
+  device: GPUDevice,
+  fragmentCode: string,
+  options: FullscreenPipelineOptions,
+): Promise<GPURenderPipeline> {
+  if (!options || typeof options.format !== 'string' || options.format.length === 0) {
+    throw new TypeError('A valid GPUTextureFormat is required.');
+  }
+  const label = options.label ?? 'b3-fullscreen-pipeline';
+  // Keep the shared vertex output struct and both entry points in one module.
+  const module = await compileWGSL(device, `${WGSL_FULLSCREEN_VERTEX}\\n${fragmentCode}`, { label });
+  return device.createRenderPipelineAsync({
+    label,
+    layout: 'auto',
+    vertex: { module, entryPoint: options.vertexEntryPoint ?? 'b3FullscreenVertex' },
+    fragment: {
+      module,
+      entryPoint: options.fragmentEntryPoint ?? 'fs',
+      targets: [{ format: options.format }],
+    },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+  });
+}
+
 /** Common deterministic hash/noise functions for WGSL shader composition. */
 export const WGSL_NOISE = /* wgsl */ `
 fn b3Hash(x: u32) -> u32 {
