@@ -89,34 +89,41 @@ import { compileWGSL, WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX } from 'bet
 
 ### Custom WGSL shaders
 
-`better-three-js/shaders` is an optional shader-authoring toolkit. It provides asynchronous WGSL compilation with structured diagnostics, plus composable shader chunks for deterministic hashing/value noise, HSV conversion, Fresnel, ACES tone mapping and a full-screen triangle vertex stage.
+`better-three-js/shaders` is an optional shader-authoring toolkit. It provides asynchronous WGSL compilation with structured diagnostics, reusable noise/color chunks, a full-screen triangle stage and a helper for creating full-screen render pipelines.
 
 ```ts
 import {
   compileWGSL, createFullscreenPipeline, WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX,
 } from 'better-three-js/shaders';
 
-const source = `
+const fragmentSource = `
   ${WGSL_NOISE}
   ${WGSL_COLOR}
-  ${WGSL_FULLSCREEN_VERTEX}
 
   @fragment
-  fn fragmentMain(in: B3FullscreenOut) -> @location(0) vec4f {
-    let n = b3ValueNoise(in.uv * 8.0);
+  fn fs(input: B3FullscreenOut) -> @location(0) vec4f {
+    let n = b3ValueNoise(input.uv * 8.0);
     let rim = b3Fresnel(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 0.0, 1.0), 3.0);
     let color = b3ToneMapAces(vec3f(0.08, 0.25, 0.8) * (0.4 + n + rim));
     return vec4f(color, 1.0);
   }
 `;
 
-const shaderModule = await compileWGSL(game.renderer.device, source, {
-  label: 'my-procedural-material',
+// Low-level path: inspect a shader module before creating your own pipeline.
+const shaderModule = await compileWGSL(
+  game.renderer.device,
+  `${WGSL_FULLSCREEN_VERTEX}\\n${fragmentSource}`,
+  { label: 'my-procedural-material' },
+);
+
+// Higher-level path: build a full-screen pipeline in one call.
+const pipeline = await createFullscreenPipeline(game.renderer.device, fragmentSource, {
+  format: navigator.gpu.getPreferredCanvasFormat(),
+  label: 'procedural-background',
 });
-// Or build a reusable full-screen render pipeline directly:\nconst pipeline = await createFullscreenPipeline(game.renderer.device, fragmentSource, {\n  format: navigator.gpu.getPreferredCanvasFormat(),\n  label: 'procedural-background',\n});
 ```
 
-`createFullscreenPipeline()` composes the shared full-screen vertex stage with your fragment source and creates an auto-layout render pipeline. It is ideal for post-processing, procedural backgrounds and full-screen effects; bind groups and render targets remain under your control. Compilation errors throw `ShaderCompilationError` with line/column diagnostics. Try the [live WGSL playground](https://flamingphoenixofficial.github.io/Better-Three-js/shader-playground.html) to edit and preview shaders in a WebGPU browser.
+`createFullscreenPipeline()` composes the shared full-screen vertex stage with your fragment source and creates an auto-layout render pipeline. It is useful for post-processing, procedural backgrounds and full-screen effects; bind groups and render targets remain under your control. Compilation errors throw `ShaderCompilationError` with line/column diagnostics. Try the [live WGSL playground](https://flamingphoenixofficial.github.io/Better-Three-js/shader-playground.html) to edit and preview shaders in a WebGPU browser.
 
 ### Particle effects
 
