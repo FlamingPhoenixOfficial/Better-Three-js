@@ -480,3 +480,31 @@ The renderer exposes CPU encoding/submission time (`cpuMs`), timestamp-query GPU
 ## License
 
 MIT. See [LICENSE](./LICENSE).
+
+
+## Environment map baking
+
+The environment module converts a sampleable equirectangular (lat-long) texture into a GPU cube map with GGX-prefiltered roughness levels. Use the returned cube view and sampler with `createPbrMeshMaterial`:
+
+```ts
+import { createEnvironmentMap, createPbrMeshMaterial } from 'better-three-js';
+
+const environment = await createEnvironmentMap(
+  game.renderer.device,
+  hdrTextureView,
+  hdrSampler,
+  { size: 256, sampleCount: 128 },
+);
+const material = await createPbrMeshMaterial(game.renderer, {
+  environment: environment.view,
+  environmentSampler: environment.sampler,
+  metallic: 0.8,
+  roughness: 0.24,
+});
+game.world.spawn(Cube, { x: 0, y: 0, z: 0, material });
+
+// Release the environment when no material uses it anymore.
+environment.destroy();
+```
+
+The input must already be uploaded as a sampleable 2D texture view; decoding HDR/EXR files and generating the source texture are application responsibilities. The bake currently uses an RGBA16F cube target and compute shaders, so adapters must support that storage texture format. Bake quality is controlled by cube size, mip count and GGX sample count. The first version is an explicit bake API, not an automatic asset pipeline.
