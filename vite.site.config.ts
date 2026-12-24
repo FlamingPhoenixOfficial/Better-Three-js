@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 const src = (path: string) => fileURLToPath(new URL(`./src/${path}`, import.meta.url));
 
 // Docs site and demo playground, deployed to GitHub Pages from main.
-// The build and preview use the Pages base path; the dev server serves at /.
+// Renderer-independent modules are aliased too, so the public feature labs
+// exercise the exact TypeScript source shipped by the package.
 export default defineConfig(({ command, isPreview }) => ({
   root: 'site',
   base: command === 'serve' && !isPreview ? '/' : '/Better-Three-js/',
@@ -15,14 +16,16 @@ export default defineConfig(({ command, isPreview }) => ({
       { find: /^better-three-js\/save$/, replacement: src('modules/save.ts') },
       { find: /^better-three-js\/assets$/, replacement: src('modules/assets.ts') },
       { find: /^better-three-js\/gltf$/, replacement: src('gltf.ts') },
+      { find: /^better-three-js\/animation$/, replacement: src('modules/animation.ts') },
+      { find: /^better-three-js\/spatial$/, replacement: src('modules/spatial.ts') },
+      { find: /^better-three-js\/ecs$/, replacement: src('modules/ecs.ts') },
+      { find: /^better-three-js\/pathfinding$/, replacement: src('modules/pathfinding.ts') },
+      { find: /^better-three-js\/collision$/, replacement: src('modules/collision.ts') },
+      { find: /^better-three-js\/scene$/, replacement: src('modules/scene.ts') },
       { find: /^better-three-js$/, replacement: src('index.ts') },
     ],
   },
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-    target: 'es2022',
-  },
+  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },
 }));
