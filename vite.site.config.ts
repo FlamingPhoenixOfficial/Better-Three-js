@@ -28,6 +28,8 @@ export default defineConfig(({ command, isPreview }) => ({
       { find: /^better-three-js\/render-graph$/, replacement: src('modules/render-graph.ts') },
       { find: /^better-three-js\/pbr$/, replacement: src('modules/pbr.ts') },
       { find: /^better-three-js\/post-processing$/, replacement: src('modules/post-processing.ts') },
+      { find: /^better-three-js\/environment$/, replacement: src('modules/environment.ts') },
+      { find: /^better-three-js\/automatic-post-processing$/, replacement: src('modules/automatic-post-processing.ts') },
       { find: /^better-three-js$/, replacement: src('index.ts') },
     ],
   },
