@@ -200,3 +200,65 @@ fn b3FullscreenVertex(@builtin(vertex_index) index: u32) -> B3FullscreenOut {
   return out;
 }
 `;
+
+
+/** A complete example WGSL shader for Renderer.createMeshMaterial(). */
+export const WGSL_MESH_MATERIAL = /* wgsl */ `
+struct Camera {
+  viewProj: mat4x4f,
+  lightViewProj: mat4x4f,
+  frustum: array<vec4f, 6>,
+  eye: vec4f,
+  lightDir: vec4f,
+  lightColor: vec4f,
+  ambient: vec4f,
+  misc: vec4f,
+  camRight: vec4f,
+  camUp: vec4f,
+  camForward: vec4f,
+};
+struct Instance {
+  r0: vec4f,
+  r1: vec4f,
+  r2: vec4f,
+  color: vec4f,
+};
+@group(0) @binding(0) var<uniform> cam: Camera;
+@group(0) @binding(1) var shadowMap: texture_depth_2d;
+@group(0) @binding(2) var shadowSamp: sampler_comparison;
+@group(1) @binding(0) var<storage, read> visible: array<u32>;
+@group(1) @binding(1) var<storage, read> instances: array<Instance>;
+@group(1) @binding(2) var tex: texture_2d<f32>;
+@group(1) @binding(3) var samp: sampler;
+struct MaterialParams { tint: vec4f };
+@group(2) @binding(0) var<uniform> material: MaterialParams;
+struct MeshOut {
+  @builtin(position) position: vec4f,
+  @location(0) normal: vec3f,
+  @location(1) uv: vec2f,
+  @location(2) color: vec4f,
+  @location(3) worldPos: vec3f,
+};
+@vertex
+fn vs(
+  @location(0) position: vec3f,
+  @location(1) normal: vec3f,
+  @location(2) uv: vec2f,
+  @builtin(instance_index) instanceIndex: u32,
+) -> MeshOut {
+  let inst = instances[visible[instanceIndex]];
+  let local = vec4f(position, 1.0);
+  let world = vec4f(dot(inst.r0, local), dot(inst.r1, local), dot(inst.r2, local), 1.0);
+  var out: MeshOut;
+  out.position = cam.viewProj * world;
+  out.normal = normalize(vec3f(dot(inst.r0.xyz, normal), dot(inst.r1.xyz, normal), dot(inst.r2.xyz, normal)));
+  out.uv = uv;
+  out.color = inst.color;
+  out.worldPos = world.xyz;
+  return out;
+}
+@fragment
+fn fs(input: MeshOut) -> @location(0) vec4f {
+  return input.color * textureSample(tex, samp, input.uv) * material.tint;
+}
+`;
