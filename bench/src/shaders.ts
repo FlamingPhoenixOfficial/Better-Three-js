@@ -38,8 +38,8 @@ async function run(): Promise<void> {
     ${WGSL_COLOR}
     ${WGSL_FULLSCREEN_VERTEX}
     @fragment
-    fn fragmentMain(in: B3FullscreenOut) -> @location(0) vec4f {
-      let n = b3ValueNoise(in.uv * 8.0);
+    fn fragmentMain(input: B3FullscreenOut) -> @location(0) vec4f {
+      let n = b3ValueNoise(input.uv * 8.0);
       let rim = b3Fresnel(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 0.0, 1.0), 3.0);
       let color = b3ToneMapAces(vec3f(0.08, 0.25, 0.8) * (0.4 + n + rim));
       return vec4f(color, 1.0);
