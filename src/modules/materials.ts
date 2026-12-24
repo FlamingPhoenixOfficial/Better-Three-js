@@ -15,6 +15,8 @@ export interface MaterialSamplerSlot {
   type?: GPUSamplerBindingType;
 }
 
+export type MeshShaderMaterial = ShaderMaterial & { readonly meshCompatible: true };
+
 export interface ShaderMaterialDescriptor extends ShaderCompileOptions {
   code: string;
   format?: GPUTextureFormat;
@@ -73,7 +75,7 @@ export class MaterialSystem {
     cameraLayout: GPUBindGroupLayout,
     batchLayout: GPUBindGroupLayout,
     vertexBuffers: GPUVertexBufferLayout[],
-  ): Promise<ShaderMaterial> {
+  ): Promise<MeshShaderMaterial> {
     validateDescriptor(descriptor);
     const uniformSize = alignTo(descriptor.uniformSize ?? 256, 16);
     const visibility = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
@@ -117,7 +119,7 @@ export class MaterialSystem {
     return new ShaderMaterial(
       this.device, pipeline, layout, uniformBuffer, uniformSize, entries, resources,
       descriptor.label ?? 'b3-mesh-material', 2,
-    );
+    ) as MeshShaderMaterial;
   }
 
   async create(descriptor: ShaderMaterialDescriptor): Promise<ShaderMaterial> {
@@ -227,6 +229,7 @@ export class ShaderMaterial {
   get bindGroup(): GPUBindGroup { return this._bindGroup; }
   readonly label: string;
   readonly uniformSize: number;
+  readonly meshCompatible: boolean;
   private readonly device: GPUDevice;
   private readonly layout: GPUBindGroupLayout;
   private readonly entries: GPUBindGroupLayoutEntry[];
@@ -253,6 +256,7 @@ export class ShaderMaterial {
     this.resources = resources;
     this.label = label;
     this.bindGroupIndex = bindGroupIndex;
+    this.meshCompatible = bindGroupIndex === 2;
     this._bindGroup = this.createBindGroup();
   }
 
