@@ -264,6 +264,7 @@ npm test               # tests of the built files
 npm run bench          # 50,000-cube speed test vs three.js (needs Chrome)
 npm run bench:vfx      # VFX particle tests with live FPS and stats (needs Chrome)
 npm run bench:shaders  # WGSL compile, pipeline creation and GPU dispatch timings (needs Chrome/WebGPU)
+npm run bench:shaders  # WGSL compile, pipeline creation and GPU dispatch timings (needs Chrome/WebGPU)
 npm run bench:size     # small-app bundle size vs three.js
 npm run bench:lines    # top-down sample line count vs a three.js version
 npm run build:site     # site/dist
