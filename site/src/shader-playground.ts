@@ -106,8 +106,13 @@ async function compile(): Promise<void> {
   setStatus('Compiling WGSL…');
   showDiagnostics('Requesting compiler diagnostics…');
   try {
-    const nextPipeline = await createFullscreenPipeline(device, `${WGSL_COLOR}\n${WGSL_NOISE}\n${editor.value}`, {
+    const normalized = normalizeWGSLSource(editor.value);
+    const nextMaterial = await materialSystem.create({
+      code: `${WGSL_FULLSCREEN_VERTEX}\\n${WGSL_COLOR}\\n${WGSL_NOISE}\\n${normalized.code}`,
       format: navigator.gpu.getPreferredCanvasFormat(),
+      vertexEntryPoint: 'b3FullscreenVertex',
+      fragmentEntryPoint: 'fs',
+      uniformSize: 32,
       label: 'shader-playground-user-fragment',
     });
     if (generation !== compileGeneration) return;
