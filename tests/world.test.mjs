@@ -9,10 +9,11 @@ function fakeRenderer() {
   const batches = [];
   return {
     batches,
-    batchFor() {
-      let b = batches[0];
+    batchFor(mesh, texture, material) {
+      let b = batches.find((candidate) => candidate.mesh === mesh
+        && candidate.texture === texture && candidate.material === (material ?? null));
       if (!b) {
-        b = { idx: 0, entities: [], capacity: 0, data: new Float32Array(0), radius: 0.87, activeCount: 0 };
+        b = { idx: batches.length, mesh, texture, material: material ?? null, entities: [], capacity: 0, data: new Float32Array(0), radius: 0.87, activeCount: 0 };
         batches.push(b);
       }
       return b;
@@ -121,4 +122,29 @@ test('world: instance data has the right transform and color', () => {
   assert.ok(approx(d[0], 2) && approx(d[5], 2) && approx(d[10], 2));
   assert.deepEqual([d[3], d[7], d[11]], [3, 4, 5]);
   assert.ok(approx(d[12], 1) && approx(d[13], 128 / 255) && approx(d[14], 0) && approx(d[15], 1));
+});
+
+
+test('world: entities batch by material and can change material without losing instances', () => {
+  const r = fakeRenderer();
+  const w = new World(r);
+  const mesh = { name: 'TestCube', builtin: 'cube' };
+  const red = {};
+  const blue = {};
+  const a = w.spawn(mesh, { material: red });
+  const b = w.spawn(mesh, { material: red });
+  const c = w.spawn(mesh, { material: blue });
+  assert.equal(r.batches.length, 2);
+  assert.deepEqual(r.batches.map((batch) => batch.entities.length), [2, 1]);
+  w.set(a, { material: blue });
+  assert.deepEqual(r.batches.map((batch) => batch.entities.length), [1, 2]);
+  w.sync();
+  assert.equal(r.batches[0].activeCount, 1);
+  assert.equal(r.batches[1].activeCount, 2);
+  assert.equal(w.count, 3);
+  w.destroy(b);
+  w.sync();
+  assert.equal(r.batches[0].activeCount, 0);
+  assert.equal(r.batches[1].activeCount, 2);
+  assert.ok([a, c].every((id) => id >= 0));
 });
