@@ -44,7 +44,7 @@ fn fs(input: B3FullscreenOut) -> @location(0) vec4f {
   let green = textureSample(sourceTexture, sourceSampler, input.uv).g;
   let blue = textureSample(sourceTexture, sourceSampler, input.uv - shift).b;
   var color = vec3f(red, green, blue) * max(params.exposure, 0.0);
-  if (params.toneMapping > 0.5) { color = aces(color); }
+  if (params.toneMapping > 0.5) { color = linearToSrgb(aces(color)); }
   let vignette = 1.0 - clamp(dot(centered, centered) * params.vignette, 0.0, 0.95);
   return vec4f(color * vignette, 1.0);
 }
@@ -61,7 +61,7 @@ function validate(options: PostProcessingOptions): PostProcessingConfiguration {
   }
   return {
     enabled: options.enabled ?? true,
-    toneMapping: options.toneMapping ?? 'aces',
+    toneMapping: options.toneMapping ?? 'none',
     exposure, vignette, chromaticAberration,
   };
 }
