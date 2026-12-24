@@ -111,6 +111,24 @@ test('mesh material uses renderer camera and batch layouts before material resou
     { id: 'batch' },
   );
   assert.deepEqual(calls.map((call) => call.slice(0, 2)), [
-    ['pipeline', material.pipeline], ['group', 0], ['group', 1], ['group', 2],
+    ['pipeline', material.pipeline], ['group', 0], ['group', 2], ['group', 1],
+  ]);
+});
+
+
+test('mesh material can bind stable state once and update only the per-batch group', async () => {
+  const { device } = fakeDevice();
+  const system = new MaterialSystem(device, 'bgra8unorm');
+  const material = await system.createMeshMaterial({ code, uniformSize: 32 }, {}, {}, []);
+  const calls = [];
+  const pass = {
+    setPipeline(value) { calls.push(['pipeline', value]); },
+    setBindGroup(index, value) { calls.push(['group', index, value]); },
+  };
+  material.bindMeshState(pass, { id: 'camera' });
+  material.bindMeshBatch(pass, { id: 'batch-a' });
+  material.bindMeshBatch(pass, { id: 'batch-b' });
+  assert.deepEqual(calls.map((call) => call.slice(0, 2)), [
+    ['pipeline', material.pipeline], ['group', 0], ['group', 2], ['group', 1], ['group', 1],
   ]);
 });
