@@ -125,6 +125,8 @@ The toolkit intentionally exposes native WebGPU shader modules rather than a ren
 ```ts
 const sparks = game.vfx({
   max: 100_000,
+  shape: 'cone',
+  coneAngle: Math.PI / 5,
   at: [0, 2, 0],
   spread: 0.4,
   velocity: [0, 5, 0],
@@ -143,7 +145,7 @@ sparks.burst(5000);
 // Optional: sparks.set({ active: false }); sparks.dispose();
 ```
 
-Rotation/spin/turbulence are per-emitter GPU parameters and reuse the existing compact particle record. Drag uses exponential decay for more stable behavior across variable frame times. Capacity is clamped to the active WebGPU storage-buffer and compute-dispatch limits. Particle simulation still scans the configured capacity each frame; choose a sensible `max` for the target device and benchmark on representative hardware.
+Sphere, box and cone spawn distributions are available; cone direction is aligned to +Y. Rotation/spin/turbulence are per-emitter GPU parameters and reuse the existing compact particle record. Drag uses exponential decay for more stable behavior across variable frame times. Capacity is clamped to the active WebGPU storage-buffer and compute-dispatch limits. Particle simulation still scans the configured capacity each frame; choose a sensible `max` for the target device and benchmark on representative hardware.
 
 ### Animation and spatial queries
 
