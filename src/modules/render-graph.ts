@@ -48,7 +48,8 @@ interface PhysicalSlot {
 }
 
 function descriptorKey(descriptor: GPUTextureDescriptor): string {
-  const { label: _label, ...compatible } = descriptor;
+  const compatible = { ...descriptor };
+  delete compatible.label;
   return JSON.stringify(compatible);
 }
 
