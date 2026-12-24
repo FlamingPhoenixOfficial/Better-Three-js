@@ -226,6 +226,7 @@ export class ShaderMaterial {
   private readonly layout: GPUBindGroupLayout;
   private readonly entries: GPUBindGroupLayoutEntry[];
   private readonly resources: Map<number, GPUBindingResource>;
+  private readonly bindGroupIndex: number;
 
   constructor(
     device: GPUDevice,
@@ -236,6 +237,7 @@ export class ShaderMaterial {
     entries: GPUBindGroupLayoutEntry[],
     resources: Map<number, GPUBindingResource>,
     label: string,
+    bindGroupIndex = 0,
   ) {
     this.device = device;
     this.pipeline = pipeline;
@@ -245,6 +247,7 @@ export class ShaderMaterial {
     this.entries = entries;
     this.resources = resources;
     this.label = label;
+    this.bindGroupIndex = bindGroupIndex;
     this._bindGroup = this.createBindGroup();
   }
 
