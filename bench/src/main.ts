@@ -208,7 +208,7 @@ async function measure(setupMs: number): Promise<void> {
           cpuSum += state.cpuRenderMs;
           cpuSamples++;
         }
-        if (state.gpuTimingSupported && typeof state.gpuSamples === 'number'
+        if (state.gpuTimingSupported && typeof state.gpuSamples === 'number' && state.gpuSamples > 0
           && state.gpuSamples !== lastGpuSample && typeof state.gpuMs === 'number') {
           lastGpuSample = state.gpuSamples;
           gpuSum += state.gpuMs;
@@ -226,6 +226,7 @@ async function measure(setupMs: number): Promise<void> {
   const elapsed = (performance.now() - t0) / 1000;
   window.bench = {
     ...window.bench!,
+    ...(lastState ?? {}),
     setupMs,
     fps: frames / elapsed,
     frameMs: (elapsed * 1000) / frames,
@@ -237,7 +238,6 @@ async function measure(setupMs: number): Promise<void> {
     gpuShadowMs: gpuSamples ? gpuShadowSum / gpuSamples : undefined,
     gpuMainMs: gpuSamples ? gpuMainSum / gpuSamples : undefined,
     gpuSamples,
-    ...(lastState ?? {}),
   };
   window.benchDone = true;
 }
