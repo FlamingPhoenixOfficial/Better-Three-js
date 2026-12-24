@@ -17,7 +17,8 @@ export {
 } from './core/math';
 
 export { MaterialSystem, ShaderMaterial, type ShaderMaterialDescriptor, type MeshShaderMaterial, type MaterialTextureSlot, type MaterialSamplerSlot } from './modules/materials';
-export { normalizeWGSLSource, compileWGSL, ShaderCompilationError, WGSL_MESH_MATERIAL, type ShaderDiagnostic } from './modules/shaders';
+export { normalizeWGSLSource, compileWGSL, ShaderCompilationError, WGSL_MESH_MATERIAL, WGSL_PBR_MESH, type ShaderDiagnostic } from './modules/shaders';
+export { createPbrMeshMaterial, type PbrMaterialOptions } from './modules/pbr';
 
 export { RenderGraph, CompiledRenderGraph, type GraphTextureHandle, type GraphPassDescriptor, type GraphPassContext } from './modules/render-graph';
 
