@@ -72,8 +72,16 @@ export class Renderer {
   readonly glowTexture: Texture;
   readonly vfxList: Vfx[] = [];
   drawCalls = 0;
-  /** GPU time of the main render pass in ms (last sample). 0 when not timed. */
+  /** CPU time spent encoding/submitting the latest frame, in ms. */
+  cpuMs = 0;
+  /** Total GPU time for measured cull, shadow and main passes, in ms. */
   gpuMs = 0;
+  gpuCullMs = 0;
+  gpuShadowMs = 0;
+  gpuMainMs = 0;
+  /** Number of active mesh batches and candidate instances submitted to culling. */
+  activeBatchCount = 0;
+  submittedInstances = 0;
 
   lightDir: Vec3 = [0.45, 1, 0.35];
   lightColor: [number, number, number] = [1, 1, 1];
@@ -339,13 +347,13 @@ export class Renderer {
 
     // GPU pass timing, when the device supports timestamp queries.
     if (gpu.timestamps) {
-      this.querySet = device.createQuerySet({ type: 'timestamp', count: 2 });
+      this.querySet = device.createQuerySet({ type: 'timestamp', count: 6 });
       this.queryResolve = device.createBuffer({
         size: 256,
         usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC,
       });
       this.queryRead = device.createBuffer({
-        size: 16,
+        size: 48,
         usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
       });
     }
@@ -617,10 +625,16 @@ export class Renderer {
   /** Run culling, shadows and the main pass. Pass an output view to render offscreen. */
   render(clear: [number, number, number, number], dt = 1 / 60, targetView?: GPUTextureView): number {
     if (!this.depthView) return 0;
+    const cpuStart = performance.now();
     const active: Batch[] = [];
     for (const b of this.batches) {
       if (b.activeCount > 0 && b.cullBind && b.renderBind && b.shadowBind) active.push(b);
     }
+    this.activeBatchCount = active.length;
+    this.submittedInstances = active.reduce((total, batch) => total + batch.activeCount, 0);
+    const timing = this.querySet !== null && !this.queryBusy;
+    const timedCull = timing && active.length > 0;
+    const timedShadow = timedCull && this.shadows;
     const enc = this.device.createCommandEncoder();
     // VFX simulation runs before culling and drawing so the args are ready.
     for (const v of this.vfxList) v.simulate(enc, dt);
@@ -629,7 +643,13 @@ export class Renderer {
         this.argsReset[0] = b.indexCount;
         this.queue.writeBuffer(b.argsBuffer!, 0, this.argsReset);
       }
-      const cpass = enc.beginComputePass();
+      const cpass = enc.beginComputePass(timedCull ? {
+        timestampWrites: {
+          querySet: this.querySet!,
+          beginningOfPassWriteIndex: 4,
+          endOfPassWriteIndex: 5,
+        },
+      } : undefined);
       cpass.setPipeline(this.cullPipeline);
       cpass.setBindGroup(0, this.cameraCullBind);
       for (const b of active) {
@@ -647,6 +667,13 @@ export class Renderer {
             depthLoadOp: 'clear',
             depthStoreOp: 'store',
           },
+          ...(timedShadow ? {
+            timestampWrites: {
+              querySet: this.querySet!,
+              beginningOfPassWriteIndex: 2,
+              endOfPassWriteIndex: 3,
+            },
+          } : {}),
         });
         spass.setPipeline(this.shadowPipeline);
         spass.setBindGroup(0, this.cameraShadowBind);
@@ -661,7 +688,6 @@ export class Renderer {
     }
 
     const colorView = targetView ?? this.gpu.context.getCurrentTexture().createView();
-    const timing = this.querySet !== null && !this.queryBusy;
     const pass = enc.beginRenderPass({
       colorAttachments: [{
         view: colorView,
@@ -705,8 +731,8 @@ export class Renderer {
     }
     pass.end();
     if (timing) {
-      enc.resolveQuerySet(this.querySet!, 0, 2, this.queryResolve!, 0);
-      enc.copyBufferToBuffer(this.queryResolve!, 0, this.queryRead!, 0, 16);
+      enc.resolveQuerySet(this.querySet!, 0, 6, this.queryResolve!, 0);
+      enc.copyBufferToBuffer(this.queryResolve!, 0, this.queryRead!, 0, 48);
     }
     this.queue.submit([enc.finish()]);
     for (const v of this.vfxList) v.afterSubmit();
@@ -715,8 +741,13 @@ export class Renderer {
       const buffer = this.queryRead!;
       buffer.mapAsync(GPUMapMode.READ).then(() => {
         const t = new BigUint64Array(buffer.getMappedRange());
-        const ms = Number(t[1] - t[0]) / 1e6;
-        if (ms >= 0 && ms < 1000) this.gpuMs = ms;
+        const elapsed = (start: number, end: number): number => t[end] >= t[start]
+          ? Number(t[end] - t[start]) / 1e6
+          : 0;
+        this.gpuCullMs = timedCull ? elapsed(0, 1) : 0;
+        this.gpuShadowMs = timedShadow ? elapsed(2, 3) : 0;
+        this.gpuMainMs = elapsed(4, 5);
+        this.gpuMs = this.gpuCullMs + this.gpuShadowMs + this.gpuMainMs;
         buffer.unmap();
         this.queryBusy = false;
       }).catch(() => {
@@ -724,6 +755,7 @@ export class Renderer {
       });
     }
     this.drawCalls = draws;
+    this.cpuMs = performance.now() - cpuStart;
     return draws;
   }
 
