@@ -58,6 +58,10 @@
     "./scene": {
       "types": "./dist/modules/scene.d.ts",
       "import": "./dist/scene.js"
+    },
+    "./shaders": {
+      "types": "./dist/modules/shaders.d.ts",
+      "import": "./dist/shaders.js"
     }
   },
   "files": [
@@ -76,7 +80,8 @@
     "bench:size": "node bench/size.mjs",
     "bench:lines": "node bench/lines.mjs",
     "prepare": "npm run build",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "bench:shaders": "node bench/shaders.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
