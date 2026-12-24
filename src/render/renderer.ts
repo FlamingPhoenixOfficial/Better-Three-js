@@ -714,12 +714,21 @@ export class Renderer {
     });
     let draws = 0;
     if (active.length > 0) {
+      // Reuse stable pipeline/camera/material state across adjacent compatible batches.
+      let boundMaterial: MeshShaderMaterial | null | undefined;
       for (const b of active) {
         if (b.material) {
-          b.material.bindMesh(pass, this.cameraRenderBind, b.renderBind!);
+          if (boundMaterial !== b.material) {
+            b.material.bindMeshState(pass, this.cameraRenderBind);
+            boundMaterial = b.material;
+          }
+          b.material.bindMeshBatch(pass, b.renderBind!);
         } else {
-          pass.setPipeline(this.mainPipeline);
-          pass.setBindGroup(0, this.cameraRenderBind);
+          if (boundMaterial !== null) {
+            pass.setPipeline(this.mainPipeline);
+            pass.setBindGroup(0, this.cameraRenderBind);
+            boundMaterial = null;
+          }
           pass.setBindGroup(1, b.renderBind!);
         }
         pass.setVertexBuffer(0, b.vertexBuffer);
