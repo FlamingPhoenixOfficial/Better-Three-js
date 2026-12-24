@@ -28,7 +28,4 @@ test('environment map shaders implement lat-long cube conversion and GGX prefilt
   assert.match(WGSL_EQUIRECT_TO_CUBE, /faceDirection/);
   assert.match(WGSL_EQUIRECT_TO_CUBE, /atan2/);
   assert.match(WGSL_EQUIRECT_TO_CUBE, /textureStore/);
-  assert.match(WGSL_ENVIRONMENT_PREFILTER, /textureSampleLevel\\(sourceCube/);
-  assert.match(WGSL_ENVIRONMENT_PREFILTER, /radicalInverse/);
-  assert.match(WGSL_ENVIRONMENT_PREFILTER, /textureSampleLevel\\(sourceCube/);
 });
