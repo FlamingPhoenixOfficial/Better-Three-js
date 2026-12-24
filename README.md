@@ -163,6 +163,35 @@ Binding 0 is a uniform buffer. Declare texture and sampler slots in the descript
 
 The shader compiler normalizes common rich-text punctuation (smart quotes, typographic dashes, ellipses, non-breaking spaces and byte-order marks) before compilation. The live playground reports when it has normalized pasted source.
 
+### Physically based materials
+
+The PBR mesh-material helper uses a metallic/roughness workflow with a GGX microfacet BRDF, Schlick Fresnel, Smith geometry, the renderer's directional light and PCF shadow map, environment-cube lighting, ACES tone mapping and linear-to-sRGB output.
+
+```ts
+import { createPbrMeshMaterial } from 'better-three-js';
+
+// Supply a cube view with a prefiltered roughness mip chain.
+// The engine samples its mip levels; it does not bake the environment map yet.
+const environmentView = prefilteredEnvironment.createView({ dimension: 'cube' });
+const environmentSampler = game.renderer.device.createSampler({
+  magFilter: 'linear',
+  minFilter: 'linear',
+  mipmapFilter: 'linear',
+});
+const metal = await createPbrMeshMaterial(game.renderer, {
+  environment: environmentView,
+  environmentSampler,
+  baseColor: [0.82, 0.48, 0.16, 1],
+  metallic: 0.9,
+  roughness: 0.24,
+  environmentIntensity: 1.1,
+  exposure: 1,
+});
+const prop = game.world.spawn(Cube, { at: [0, 1, 0], material: metal });
+```
+
+Use a prefiltered cube texture with mip levels: the shader samples the highest mip for diffuse irradiance and roughness-selected mips for specular reflections. Environment-map generation/import is still application-owned. The built-in directional shadow map is sampled with a 3×3 PCF filter. The PBR helper currently targets opaque world meshes and one directional light; alpha blending, normal/metallic-roughness maps, multiple lights, and environment prefilter baking remain future work.
+
 ### Render graph
 
 The render graph declares texture reads/writes and schedules passes from producer/consumer dependencies. It also aliases compatible transient textures when their lifetimes do not overlap. The graph encodes into a command encoder owned by your renderer; it does not submit or present for you.

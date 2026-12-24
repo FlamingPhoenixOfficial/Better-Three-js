@@ -20,7 +20,8 @@
       "better-three-js/scene": ["./src/modules/scene.ts"],
       "better-three-js/shaders": ["./src/modules/shaders.ts"],
       "better-three-js/materials": ["./src/modules/materials.ts"],
-      "better-three-js/render-graph": ["./src/modules/render-graph.ts"]
+      "better-three-js/render-graph": ["./src/modules/render-graph.ts"],
+      "better-three-js/pbr": ["./src/modules/pbr.ts"]
     },
     "strict": true,
     "noUnusedLocals": true,

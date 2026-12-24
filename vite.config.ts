@@ -25,6 +25,7 @@ export default defineConfig({
         shaders: 'src/modules/shaders.ts',
         materials: 'src/modules/materials.ts',
         'render-graph': 'src/modules/render-graph.ts',
+        pbr: 'src/modules/pbr.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },
