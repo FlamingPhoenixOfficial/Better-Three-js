@@ -7,6 +7,7 @@ import type { Vec3 } from '../core/math';
 import type { Color, Texture } from '../types';
 
 export type VfxBlend = 'add' | 'alpha';
+export type VfxShape = 'sphere' | 'box' | 'cone';
 
 export interface VfxOptions {
   /** Max particles in this emitter's buffer. Default 10000. */
@@ -50,6 +51,16 @@ export interface VfxOptions {
    * Set at creation. Default false.
    */
   sort?: boolean;
+  /** Spawn volume: sphere (default), box, or upward-facing cone. */
+  shape?: VfxShape;
+  /** Cone half-angle in radians. Default π/6; used with shape: 'cone'. */
+  coneAngle?: number;
+  /** Random initial billboard rotation in radians. Default [0, 2π]. */
+  rotation?: number | [number, number];
+  /** Angular velocity in radians/second. Default 0. */
+  spin?: number;
+  /** Procedural force-field strength in units/s². Default 0 (disabled). */
+  turbulence?: number;
   /** Seconds simulated before the first frame. Default 0. */
   prewarm?: number;
 }
@@ -77,7 +88,7 @@ export interface VfxHost {
 
 const PARTICLE_FLOATS = 12;
 const PARTICLE_BYTES = PARTICLE_FLOATS * 4;
-const UNIFORM_BYTES = 128;
+const UNIFORM_BYTES = 160;
 const WORKGROUP = 64;
 const SORT_BUCKETS = 2048;
 const SORT_WORKGROUP = 256;
@@ -110,6 +121,12 @@ export class Vfx {
   private lifeMax = 1.2;
   private sizeStart = 0.3;
   private sizeEnd = 0;
+  private rotationMin = 0;
+  private rotationMax = Math.PI * 2;
+  private spin = 0;
+  private turbulence = 0;
+  private shape: VfxShape = 'sphere';
+  private coneAngle = Math.PI / 6;
   private colorA: [number, number, number, number] = [1, 1, 1, 1];
   private colorB: [number, number, number, number] = [0, 0, 0, 0];
   private autoRate = true;
@@ -243,7 +260,9 @@ export class Vfx {
   /** Kill every particle and drop the pending spawn budget. */
   clear(): this {
     if (this.disposed) return this;
-    this.device.queue.writeBuffer(this.particlesBuffer, 0, new Float32Array(this.max * PARTICLE_FLOATS));
+    const encoder = this.device.createCommandEncoder({ label: 'vfx-clear' });
+    encoder.clearBuffer(this.particlesBuffer);
+    this.device.queue.submit([encoder.finish()]);
     this.pending = 0;
     this.live = 0;
     return this;
@@ -300,6 +319,10 @@ export class Vfx {
     f[24] = dt; f[25] = this.intensity; f[26] = this.time; f[27] = 0;
     const u = this.uU32;
     u[28] = budget; u[29] = this.max; u[30] = this.frame; u[31] = 0;
+    f[32] = this.spin; f[33] = this.turbulence;
+    f[34] = this.rotationMin; f[35] = this.rotationMax;
+    f[36] = this.shape === 'box' ? 1 : this.shape === 'cone' ? 2 : 0;
+    f[37] = this.coneAngle;
 
     const queue = this.device.queue;
     queue.writeBuffer(this.uniformBuffer, 0, this.uniformData);
@@ -409,6 +432,18 @@ export class Vfx {
     }
     if (o.color !== undefined) this.colorA = toRgba(o.color);
     if (o.colorEnd !== undefined) this.colorB = toRgba(o.colorEnd);
+    if (o.rotation !== undefined) {
+      if (typeof o.rotation === 'number') {
+        this.rotationMin = this.rotationMax = o.rotation;
+      } else {
+        this.rotationMin = Math.min(o.rotation[0], o.rotation[1]);
+        this.rotationMax = Math.max(o.rotation[0], o.rotation[1]);
+      }
+    }
+    if (o.shape !== undefined) this.shape = o.shape;
+    if (o.coneAngle !== undefined) this.coneAngle = Math.max(0, Math.min(Math.PI, o.coneAngle));
+    if (o.spin !== undefined) this.spin = o.spin;
+    if (o.turbulence !== undefined) this.turbulence = Math.max(0, o.turbulence);
     if (o.blend !== undefined) this.blend = o.blend === 'alpha' ? 'alpha' : 'add';
     if (o.intensity !== undefined) this.intensity = Math.max(0, o.intensity);
     if (o.active !== undefined) this.active = !!o.active;

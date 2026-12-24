@@ -22,6 +22,7 @@ export default defineConfig(({ command, isPreview }) => ({
       { find: /^better-three-js\/pathfinding$/, replacement: src('modules/pathfinding.ts') },
       { find: /^better-three-js\/collision$/, replacement: src('modules/collision.ts') },
       { find: /^better-three-js\/scene$/, replacement: src('modules/scene.ts') },
+      { find: /^better-three-js\/shaders$/, replacement: src('modules/shaders.ts') },
       { find: /^better-three-js$/, replacement: src('index.ts') },
     ],
   },

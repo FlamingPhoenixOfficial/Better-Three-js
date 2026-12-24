@@ -15,6 +15,8 @@ struct Emitter {
   colorB: vec4f,
   timing: vec4f,
   counts: vec4<u32>,
+  motion: vec4f,
+  spawn: vec4f,
 };
 `;
 
@@ -65,7 +67,17 @@ fn simulate(@builtin(global_invocation_id) gid: vec3u) {
   if (life > 0.0) {
     var pos = p.posLife.xyz + p.velMax.xyz * dt;
     var vel = p.velMax.xyz + e.gravityDrag.xyz * dt;
-    vel = vel * clamp(1.0 - e.gravityDrag.w * dt, 0.0, 1.0);
+    if (e.motion.y > 0.0) {
+      let phase = e.timing.z + p.misc.w * 6.2831853;
+      let field = vec3f(
+        sin(pos.y * 0.71 + phase),
+        cos(pos.z * 0.63 - phase),
+        sin(pos.x * 0.79 + phase * 0.73)
+      );
+      vel = vel + field * (e.motion.y * dt);
+    }
+    vel = vel * exp(-max(0.0, e.gravityDrag.w) * dt);
+    p.misc.y = p.misc.y + p.misc.z * dt;
     p.posLife = vec4f(pos, life);
     p.velMax = vec4f(vel, p.velMax.w);
     particles[i] = p;
@@ -83,15 +95,28 @@ fn simulate(@builtin(global_invocation_id) gid: vec3u) {
   }
   let seed = hashU(i * 747796405u + e.counts.z * 362437u + 13u);
   let spawnDir = dir3(unit(seed), unit(seed + 1u));
-  let velDir = dir3(unit(seed + 2u), unit(seed + 3u));
+  var velDir = dir3(unit(seed + 2u), unit(seed + 3u));
   let radius = pow(unit(seed + 4u), 0.3333333) * e.originSpread.w;
-  let pos = e.originSpread.xyz + spawnDir * radius;
+  var pos = e.originSpread.xyz + spawnDir * radius;
+  if (e.spawn.x > 0.5 && e.spawn.x < 1.5) {
+    let offset = (vec3f(unit(seed + 11u), unit(seed + 12u), unit(seed + 13u)) * 2.0 - 1.0) * e.originSpread.w;
+    pos = e.originSpread.xyz + offset;
+  } else if (e.spawn.x > 1.5) {
+    let phi = 6.2831853 * unit(seed + 11u);
+    let radial = sqrt(unit(seed + 12u)) * e.originSpread.w;
+    pos = e.originSpread.xyz + vec3f(cos(phi) * radial, 0.0, sin(phi) * radial);
+    let cosTheta = mix(1.0, cos(e.spawn.y), unit(seed + 13u));
+    let sinTheta = sqrt(max(0.0, 1.0 - cosTheta * cosTheta));
+    velDir = vec3f(cos(phi) * sinTheta, cosTheta, sin(phi) * sinTheta);
+  }
   let vel = e.velocity.xyz + velDir * (e.velocity.w * unit(seed + 5u));
   let lifeNew = mix(e.lifeSize.x, e.lifeSize.y, unit(seed + 6u));
   let sizeMul = 0.65 + 0.7 * unit(seed + 7u);
   p.posLife = vec4f(pos, lifeNew);
   p.velMax = vec4f(vel, lifeNew);
-  p.misc = vec4f(sizeMul, unit(seed + 8u), 0.0, 0.0);
+  let rotation = mix(e.motion.z, e.motion.w, unit(seed + 8u));
+  let spin = e.motion.x * (0.75 + 0.5 * unit(seed + 9u));
+  p.misc = vec4f(sizeMul, rotation, spin, unit(seed + 10u));
   particles[i] = p;
   let outSlot = atomicAdd(&args[1], 1u);
   visible[outSlot] = i;
@@ -126,8 +151,11 @@ fn vsParticles(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32)
     vec2f(1.0, 1.0),
     vec2f(-1.0, 1.0),
   );
-  let c = corners[vi];
+  let c0 = corners[vi];
   let p = particles[visible[ii]];
+  let cs = cos(p.misc.y);
+  let sn = sin(p.misc.y);
+  let c = vec2f(c0.x * cs - c0.y * sn, c0.x * sn + c0.y * cs);
   let maxLife = max(p.velMax.w, 0.0001);
   let t = clamp(1.0 - p.posLife.w / maxLife, 0.0, 1.0);
   let half = mix(e.lifeSize.z, e.lifeSize.w, t) * p.misc.x * 0.5;

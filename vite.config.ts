@@ -22,6 +22,7 @@ export default defineConfig({
         pathfinding: 'src/modules/pathfinding.ts',
         collision: 'src/modules/collision.ts',
         scene: 'src/modules/scene.ts',
+        shaders: 'src/modules/shaders.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },

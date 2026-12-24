@@ -33,7 +33,7 @@
     <div class="hero-stats">
       <div><strong>18.17 KB</strong><span>core gzip · measured build</span></div>
       <div><strong>2M</strong><span>particle capacity tested</span></div>
-      <div><strong>12</strong><span>modular package entry points</span></div>
+      <div><strong>13</strong><span>modular package entry points</span></div>
     </div>
   </section>
 
@@ -60,6 +60,7 @@
       <article class="feature-card"><span class="feature-icon">04</span><h3>Scene serialization</h3><p>Versioned JSON scenes, hierarchy validation, component schemas, migrations, size/depth limits and injectable persistence.</p><code>better-three-js/scene</code></article>
       <article class="feature-card"><span class="feature-icon">05</span><h3>Property animation</h3><p>Numeric tweens with easing, delay, repeat, yoyo, completion callbacks and a manager designed for game-loop updates.</p><code>better-three-js/animation</code></article>
       <article class="feature-card"><span class="feature-icon">06</span><h3>Spatial queries</h3><p>3D AABB overlap, point containment, ray/AABB and ray/sphere tests with bounded ray distances and safe degenerate handling.</p><code>better-three-js/spatial</code></article>
+      <article class="feature-card"><span class="feature-icon">07</span><h3>Custom WGSL shaders</h3><p>Compile native WebGPU shaders with line-aware diagnostics. Reusable noise, HSV, Fresnel, ACES tone mapping and fullscreen-triangle shader chunks.</p><code>better-three-js/shaders</code></article>
     </div>
   </section>
 
@@ -103,7 +104,7 @@
       <p class="chart-note">Same small sample app, Vite production build, minified and gzip level 9. Core entry only; optional modules are separate imports.</p>
     </div>
     <div class="benchmark-caveat"><strong>Honest comparison:</strong> In the 50,000-instanced-cube scene, Better-Three-js averaged 301.1 FPS while three.js averaged 442.3 FPS on this test machine. The target was a stable 60 FPS, not a claim that this engine beats three.js in every workload. Full runs, setup and limitations are documented in the benchmark report.</div>
-    <div class="bench-actions"><a class="action primary" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/blob/main/BENCHMARKS.md">Read full results</a><a class="action" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/tree/main/bench">Browse benchmark source</a><a class="action" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/actions">View CI runs</a></div>
+    <div class="bench-actions"><a class="action primary" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/blob/main/BENCHMARKS.md">Read full results</a><a class="action" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/tree/main/bench">Browse benchmark source</a><a class="action" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/blob/main/bench/shaders.mjs">Shader benchmark runner</a><a class="action" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/actions">View CI runs</a></div>
   </section>
 
   <section class="docs wrap">
@@ -126,11 +127,13 @@ import { raycastAabb, raycastSphere } from 'better-three-js/spatial';
 import { ECSWorld, defineComponent } from 'better-three-js/ecs';
 import { NavigationGrid } from 'better-three-js/pathfinding';
 import { CollisionWorld3D } from 'better-three-js/collision';
-import { createScene, SceneSerializer, saveScene, loadScene } from 'better-three-js/scene';</code></pre>
+import { createScene, SceneSerializer, saveScene, loadScene } from 'better-three-js/scene';
+import { compileWGSL, WGSL_NOISE, WGSL_COLOR } from 'better-three-js/shaders';</code></pre>
     <h3>Benchmark locally</h3>
     <pre><code>npm ci
 npm run bench
 npm run bench:vfx
+npm run bench:shaders
 npm run bench:size
 npm run bench:lines</code></pre>
     <p>Benchmark scripts need Chrome; set <code>CHROME_PATH</code> if it is not detected automatically. The VFX runner uses WebGPU and real-GPU completed-frame measurements when the adapter supports the required features.</p>

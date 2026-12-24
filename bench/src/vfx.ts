@@ -232,6 +232,28 @@ function smokeSorted(): VfxTest {
   };
 }
 
+function vortex(): VfxTest {
+  return {
+    id: 'vortex',
+    name: 'Vortex (spin + turbulence)',
+    hint: '250,000 GPU particles with per-particle billboard rotation, continuous spin and procedural force-field turbulence.',
+    build(game) {
+      baseScene(game, false);
+      const rig = game.cameras.topDown([0, 3, 0], { height: 25, back: 22, yaw: 0.2, fov: 55 });
+      const v = game.vfx({
+        max: 250_000, at: [0, 3, 0], spread: 8, shape: 'cone', coneAngle: Math.PI / 3,
+        velocity: [0, 1.1, 0], speed: 1.7,
+        gravity: [0, -0.25, 0], drag: 0.18,
+        life: [2.2, 4.2], size: [0.18, 0.035],
+        rotation: [-Math.PI, Math.PI], spin: 2.8, turbulence: 2.1,
+        color: [0.15, 0.85, 1, 0.9], colorEnd: [0.7, 0.15, 1, 0],
+        intensity: 1.15, blend: 'add',
+      });
+      return { vfx: [v], update: (dt) => { rig.yaw += dt * 0.14; } };
+    },
+  };
+}
+
 function battle(): VfxTest {
   return {
     id: 'battle',
@@ -319,6 +341,7 @@ const TESTS: VfxTest[] = [
   smoke(),
   smokeSorted(),
   battle(),
+  vortex(),
   scaleTest('10k', 10_000),
   scaleTest('50k', 50_000),
   scaleTest('100k', 100_000),
