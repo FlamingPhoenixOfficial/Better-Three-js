@@ -47,7 +47,7 @@ function initEcs(): void {
     last = now;
     world.update(dt);
     if (++frame % 4 === 0) render();
-    if (!document.hidden) requestAnimationFrame(step);
+    requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
   byId<HTMLButtonElement>('ecs-reset').addEventListener('click', () => {
@@ -123,7 +123,7 @@ function initCollision(): void {
 function initScene(): void {
   const serializer = new SceneSerializer();
   const scene = createScene('Demo level');
-  const mutable = scene as { entities: Array<{ id: string; name: string; active: boolean; components: Record<string, { version: number; data: unknown }> }> };
+  const mutable = scene as unknown as { entities: Array<{ id: string; name: string; active: boolean; components: Record<string, { version: number; data: unknown }> }> };
   mutable.entities.push(
     { id: 'player', name: 'Player', active: true, components: { Transform: { version: 1, data: { position: [0, 1, 0], rotation: [0, 0, 0] } }, Health: { version: 1, data: { current: 100, maximum: 100 } } } },
     { id: 'torch', name: 'Torch', active: true, components: { Transform: { version: 1, data: { position: [4, 0, -2] } }, Light: { version: 1, data: { color: '#ff9a4d', intensity: 2.5 } } } },
