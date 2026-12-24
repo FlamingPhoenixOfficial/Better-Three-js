@@ -108,7 +108,7 @@ async function compile(): Promise<void> {
   try {
     const normalized = normalizeWGSLSource(editor.value);
     const nextMaterial = await materialSystem.create({
-      code: `${WGSL_FULLSCREEN_VERTEX}\\n${WGSL_COLOR}\\n${WGSL_NOISE}\\n${normalized.code}`,
+      code: `${WGSL_FULLSCREEN_VERTEX}\n${WGSL_COLOR}\n${WGSL_NOISE}\n${normalized.code}`,
       format: navigator.gpu.getPreferredCanvasFormat(),
       vertexEntryPoint: 'b3FullscreenVertex',
       fragmentEntryPoint: 'fs',
