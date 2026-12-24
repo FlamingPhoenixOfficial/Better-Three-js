@@ -400,8 +400,22 @@ export class Renderer {
     );
   }
 
-  configurePostProcessing(options: PostProcessingOptions = {}): Promise<void> {
-    return this.postProcessing.configure(options);
+  async configurePostProcessing(options: PostProcessingOptions = {}): Promise<void> {
+    await this.postProcessing.configure(options);
+    this.sceneColorTexture?.destroy();
+    this.sceneColorTexture = null;
+    this.sceneColorView = null;
+    if (this.postProcessing.enabled) this.createSceneColorTarget();
+  }
+
+  private createSceneColorTarget(): void {
+    this.sceneColorTexture?.destroy();
+    this.sceneColorTexture = this.device.createTexture({
+      size: [Math.max(1, this.width), Math.max(1, this.height), 1],
+      format: this.gpu.format,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    this.sceneColorView = this.sceneColorTexture.createView();
   }
 
   setLight(opts: LightOptions): void {
@@ -430,13 +444,7 @@ export class Renderer {
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     });
     this.depthView = this.depthTexture.createView();
-    this.sceneColorTexture?.destroy();
-    this.sceneColorTexture = this.device.createTexture({
-      size: [Math.max(1, width), Math.max(1, height), 1],
-      format: this.gpu.format,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-    });
-    this.sceneColorView = this.sceneColorTexture.createView();
+    if (this.postProcessing.enabled) this.createSceneColorTarget();
   }
 
   createTexture(source: ImageBitmap | HTMLCanvasElement | OffscreenCanvas): Texture {
