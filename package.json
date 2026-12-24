@@ -50,6 +50,10 @@
     "./pathfinding": {
       "types": "./dist/modules/pathfinding.d.ts",
       "import": "./dist/pathfinding.js"
+    },
+    "./collision": {
+      "types": "./dist/modules/collision.d.ts",
+      "import": "./dist/collision.js"
     }
   },
   "files": [

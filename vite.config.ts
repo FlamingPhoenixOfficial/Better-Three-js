@@ -20,6 +20,7 @@ export default defineConfig({
         spatial: 'src/modules/spatial.ts',
         ecs: 'src/modules/ecs.ts',
         pathfinding: 'src/modules/pathfinding.ts',
+        collision: 'src/modules/collision.ts',
       },
       fileName: (_format, entryName) => `${entryName}.js`,
     },
