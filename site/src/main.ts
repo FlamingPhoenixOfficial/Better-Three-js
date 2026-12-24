@@ -294,6 +294,12 @@ async function main(): Promise<void> {
   try {
     game = await createGame({ canvas, background: 0x0e1420 });
     (window as unknown as { betterGame: Game }).betterGame = game;
+    game.renderer.device.addEventListener('uncapturederror', (event) => {
+      reportRuntimeError(event.error.message);
+    });
+    void game.renderer.device.lost.then((info) => {
+      reportRuntimeError(`WebGPU device lost: ${info.message || info.reason}`);
+    });
   } catch (err) {
     hintEl.textContent = 'WebGPU is not available in this browser.';
     showErrorScreen((err as Error).message, stage);
