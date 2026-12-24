@@ -120,9 +120,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       let distribution = a2 / max(PI * denom * denom, 0.000001);
       let pdf = max(distribution * d / max(4.0 * dot(v, h), 0.0001), 0.0001);
       let texelSolidAngle = 4.0 * PI / (6.0 * params.sourceResolution * params.sourceResolution);
-      let sampleSolidAngle = 1.0 / (f32(params.sampleCount) * pdf);
-      let mip = select(0.0, 0.5 * log2(sampleSolidAngle / texelSolidAngle), params.roughness > 0.001);
-      sum += textureSampleLevel(sourceCube, sourceSampler, l, max(mip, 0.0)).rgb * nDotL;
+      // The source cube currently contains only the unfiltered base level.
+      // Keep sampling at LOD 0; sampling an uninitialised mip would corrupt the bake.
+      sum += textureSampleLevel(sourceCube, sourceSampler, l, 0.0).rgb * nDotL;
       totalWeight += nDotL;
     }
   }
@@ -227,7 +227,7 @@ export async function createEnvironmentMap(
         f32[2] = size;
         device.queue.writeBuffer(params, 0, values);
         const sourceMip = texture.createView({
-          dimension: 'cube', baseMipLevel: mip - 1, mipLevelCount: 1,
+          dimension: 'cube', baseMipLevel: 0, mipLevelCount: 1,
           baseArrayLayer: 0, arrayLayerCount: 6,
         });
         const outputMip = texture.createView({
