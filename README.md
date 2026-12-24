@@ -69,6 +69,7 @@ game.start();
 - **Input.** Keyboard, mouse, touch stick, gamepad.
 - **glTF loader.** `.gltf` and `.glb` models.
 - **Directional shadows.** One shadow map with a soft 3x3 edge.
+- **Renderer-managed post-processing.** `game.renderer.configurePostProcessing()` adds bloom, depth of field, ACES tone mapping, exposure, vignette and chromatic aberration to the built scene. Off until you ask for it.
 - **Small core, optional parts.** Extra entry points load only when used.
 
 ## Optional modules
@@ -84,6 +85,12 @@ import { raycastAabb, raycastSphere, aabbOverlap3D } from 'better-three-js/spati
 import { ECSWorld, defineComponent } from 'better-three-js/ecs';
 import { NavigationGrid } from 'better-three-js/pathfinding';
 import { CollisionWorld3D } from 'better-three-js/collision';
+import { createScene, SceneSerializer } from 'better-three-js/scene';
+import { MaterialSystem } from 'better-three-js/materials';
+import { createPbrMeshMaterial } from 'better-three-js/pbr';
+import { createEnvironmentMap } from 'better-three-js/environment';
+import { RenderGraph } from 'better-three-js/render-graph';
+import { createFullscreenPass, createComputePass } from 'better-three-js/post-processing';
 import { compileWGSL, WGSL_NOISE, WGSL_COLOR, WGSL_FULLSCREEN_VERTEX } from 'better-three-js/shaders';
 ```
 
@@ -442,7 +449,7 @@ This serializes scene data; it does not automatically capture GPU resources, liv
 ## Docs and demos
 
 - Docs site and live playground: https://flamingphoenixofficial.github.io/Better-Three-js/\n- Live WGSL shader editor: https://flamingphoenixofficial.github.io/Better-Three-js/shader-playground.html
-- The playground runs the library from source: spinning cube, textured cube, glTF model, 50,000 instanced cubes, VFX particles, and a small top-down game.
+- The playground runs the library from source: spinning cube, textured cube, glTF model, 50,000 instanced cubes, VFX particles, a bloom + depth-of-field demo, and a small top-down game.
 - Benchmark numbers and method: [BENCHMARKS.md](./BENCHMARKS.md)
 
 ## Limits in 0.1
@@ -501,7 +508,7 @@ const material = await createPbrMeshMaterial(game.renderer, {
   metallic: 0.8,
   roughness: 0.24,
 });
-game.world.spawn(Cube, { x: 0, y: 0, z: 0, material });
+game.world.spawn(Cube, { at: [0, 0, 0], material });
 
 // Release the environment when no material uses it anymore.
 environment.destroy();
@@ -517,15 +524,25 @@ The renderer can own the final screen composite. Configure it once after creatin
 ```ts
 await game.renderer.configurePostProcessing({
   enabled: true,
-  toneMapping: 'aces',
-  exposure: 1.15,
-  vignette: 0.18,
+  toneMapping: 'none',
+  exposure: 1.05,
+  vignette: 0.25,
   chromaticAberration: 0,
+  // Bright pixels get a soft glow. `true` uses the defaults.
+  bloom: { threshold: 0.6, knee: 0.25, strength: 0.9, radius: 1.6, passes: 3 },
+  // Pixels away from the focus distance get blurred. Units are world units.
+  depthOfField: { focusDistance: 9.5, focusRange: 5, maxBlur: 10 },
 });
 game.start();
 ```
 
-Set `enabled: false` to return to the direct-to-canvas path. This initial managed stack includes ACES tone mapping, exposure, vignette and chromatic aberration in one fullscreen pass. Bloom and depth of field remain available through the lower-level fullscreen/compute pass helpers and are not yet automatically scheduled by this stack. Tone mapping is intended for linear scene color; avoid applying a second display transform in custom material shaders when using the managed composite.
+Set `enabled: false` to return to the direct-to-canvas path. Every option is optional; bloom and depth of field are off unless you pass `true` or an options object, and calling `configurePostProcessing()` again replaces the settings and releases targets for effects you turn off.
+
+- **Final composite**: exposure, ACES tone mapping (`toneMapping: 'aces'`), vignette and chromatic aberration in one fullscreen pass.
+- **Bloom**: a bright-pass threshold with a soft knee, then `passes` blur pairs (horizontal and vertical Gaussian blur) at half resolution, then an additive composite. Options: `threshold` (0.7), `knee` (0.2), `strength` (0.6), `radius` (1.5) and `passes` (2, from 1 to 4).
+- **Depth of field**: a 20-tap round blur driven by the scene depth, which the renderer passes in automatically. `focusDistance` (10) is the distance from the camera to the sharp plane, `focusRange` (6) is the distance over which blur reaches full size, and `maxBlur` (6) is the largest blur radius in pixels for a 1080-pixel-tall image, scaled with the render height.
+
+Bloom and `toneMapping: 'aces'` are tuned for linear scene color. The built-in mesh and PBR shaders write display-referred color to the scene target, so with `toneMapping: 'none'` (the default) the composite leaves scene colors unchanged apart from the effects you enable. Avoid adding a second display transform in custom material shaders when you use ACES here.
 
 
 ### PBR material texture inputs

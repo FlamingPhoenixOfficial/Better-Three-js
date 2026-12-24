@@ -23,6 +23,7 @@ let activeToken = 0;
 function resetScene(): void {
   for (const fn of cleanup) fn();
   cleanup = [];
+  void game.renderer.configurePostProcessing({ enabled: false });
   game.world.clear();
   game.stats.hide();
   hud.textContent = '';
@@ -157,6 +158,43 @@ function demoVfx(): void {
   game.stats.show();
 }
 
+async function demoPost(): Promise<void> {
+  const my = activeToken;
+  const w = game.world;
+  game.light({ shadows: false });
+  w.spawn(Plane, { at: [0, 0, 0], scale: [60, 1, 60], color: 0x1c2434 });
+  const palette = [0xff7a2f, 0x4cc9f0, 0xffd166, 0xff4d6d, 0x8ef0c0];
+  const shapes = [Cube, Sphere];
+  let index = 0;
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 4; col++) {
+      const z = 2.5 - row * 3.4;
+      const x = (col - 1.5) * 2.2;
+      const y = 0.75 + ((row + col) % 2) * 0.45;
+      w.spawn(shapes[index % 2], { at: [x, y, z], scale: 1.1, color: palette[(row + col) % palette.length] });
+      index++;
+    }
+  }
+  // A bright white orb at the focus plane gives bloom a strong source.
+  w.spawn(Sphere, { at: [0, 2.3, -1.2], scale: 0.85, color: 0xffffff });
+  const rig = game.cameras.thirdPerson([0, 1.4, 0], { distance: 9, height: 1.4, yaw: 0, pitch: 0.3 });
+  await game.renderer.configurePostProcessing({
+    enabled: true,
+    toneMapping: 'none',
+    exposure: 1.05,
+    vignette: 0.25,
+    chromaticAberration: 0.4,
+    bloom: { threshold: 0.6, knee: 0.25, strength: 0.9, radius: 1.6, passes: 3 },
+    depthOfField: { focusDistance: 9.5, focusRange: 5, maxBlur: 10 },
+  });
+  if (my !== activeToken) {
+    void game.renderer.configurePostProcessing({ enabled: false });
+    return;
+  }
+  cleanup.push(orbit(rig));
+  game.stats.show();
+}
+
 function demoGame(): void {
   const w = game.world;
   const audio = createAudio();
@@ -268,6 +306,10 @@ const demos: Record<string, { hint: string; run: () => void | Promise<void> }> =
   vfx: {
     hint: 'GPU particles: a fire emitter (14,000) and embers (5,000) simulated on the card, one draw call each. Drag to look around.',
     run: demoVfx,
+  },
+  post: {
+    hint: 'Managed post-processing: bloom on the bright orb and depth of field focused on the middle row. Drag to look around.',
+    run: demoPost,
   },
   game: {
     hint: 'Move with WASD, arrow keys, the left gamepad stick, or drag the left half of the screen on touch. Collect the gold cubes.',

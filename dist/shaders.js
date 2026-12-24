@@ -1,0 +1,65 @@
+// src/modules/shaders.ts
+function e(e) {
+	let t = [
+		[/\uFEFF/g, ""],
+		[/\u00A0/g, " "],
+		[/[\u2018\u2019\u201A\u201B]/g, "'"],
+		[/[\u201C\u201D\u201E\u201F]/g, "\""],
+		[/[\u2010-\u2015\u2212]/g, "-"],
+		[/\u2026/g, "..."],
+		[/\u2192/g, "->"]
+	], n = e, r = 0;
+	for (let [e, i] of t) n = n.replace(e, () => (r++, i));
+	return {
+		code: n,
+		replacements: r
+	};
+}
+var t = class extends Error {
+	diagnostics;
+	constructor(e, t) {
+		super(`WGSL shader "${e}" failed to compile: ${t.map((e) => e.message).join("; ")}`), this.name = "ShaderCompilationError", this.diagnostics = t;
+	}
+};
+async function n(n, r, i = {}) {
+	if (typeof r != "string" || r.trim().length === 0) throw TypeError("WGSL source must be a non-empty string.");
+	let a = i.label ?? "custom-wgsl", o = e(r), s = n.createShaderModule({
+		code: o.code,
+		label: a
+	}), c = (await s.getCompilationInfo()).messages.map((e) => ({
+		message: e.message,
+		type: e.type,
+		lineNum: e.lineNum,
+		linePos: e.linePos,
+		offset: e.offset,
+		length: e.length
+	})).filter((e) => e.type === "error");
+	if (c.length) throw new t(a, c);
+	return s;
+}
+async function r(e, t, r) {
+	if (!r || typeof r.format != "string" || r.format.length === 0) throw TypeError("A valid GPUTextureFormat is required.");
+	let i = r.label ?? "b3-fullscreen-pipeline", a = await n(e, `${o}
+${t}`, { label: i });
+	return e.createRenderPipelineAsync({
+		label: i,
+		layout: "auto",
+		vertex: {
+			module: a,
+			entryPoint: r.vertexEntryPoint ?? "b3FullscreenVertex"
+		},
+		fragment: {
+			module: a,
+			entryPoint: r.fragmentEntryPoint ?? "fs",
+			targets: [{ format: r.format }]
+		},
+		primitive: {
+			topology: "triangle-list",
+			cullMode: "none"
+		}
+	});
+}
+var i = "\nfn b3Hash(x: u32) -> u32 {\n  var v = x * 747796405u + 2891336453u;\n  v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;\n  return (v >> 22u) ^ v;\n}\n\nfn b3Random(x: u32) -> f32 {\n  return f32(b3Hash(x)) * 2.3283064365386963e-10;\n}\n\nfn b3Hash2(p: vec2f) -> f32 {\n  let q = vec2u(bitcast<u32>(p.x), bitcast<u32>(p.y));\n  return b3Random(q.x ^ (q.y * 0x9e3779b9u));\n}\n\nfn b3ValueNoise(p: vec2f) -> f32 {\n  let i = floor(p);\n  let f = fract(p);\n  let u = f * f * (3.0 - 2.0 * f);\n  let a = b3Hash2(i);\n  let b = b3Hash2(i + vec2f(1.0, 0.0));\n  let c = b3Hash2(i + vec2f(0.0, 1.0));\n  let d = b3Hash2(i + vec2f(1.0, 1.0));\n  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);\n}\n", a = "\nfn b3Saturate(x: f32) -> f32 {\n  return clamp(x, 0.0, 1.0);\n}\n\nfn b3Luminance(color: vec3f) -> f32 {\n  return dot(color, vec3f(0.2126, 0.7152, 0.0722));\n}\n\nfn b3RgbToHsv(c: vec3f) -> vec3f {\n  let k = vec4f(0.0, -0.3333333, 0.6666667, -1.0);\n  let p = mix(vec4f(c.bg, k.wz), vec4f(c.gb, k.xy), step(c.b, c.g));\n  let q = mix(vec4f(p.xyw, c.r), vec4f(c.r, p.yzx), step(p.x, c.r));\n  let d = q.x - min(q.w, q.y);\n  let e = 1.0e-10;\n  return vec3f(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);\n}\n\nfn b3HsvToRgb(c: vec3f) -> vec3f {\n  let p = abs(fract(c.xxx + vec3f(0.0, 0.6666667, 0.3333333)) * 6.0 - 3.0);\n  return c.z * mix(vec3f(1.0), clamp(p - 1.0, vec3f(0.0), vec3f(1.0)), c.y);\n}\n\nfn b3Fresnel(normal: vec3f, viewDir: vec3f, power: f32) -> f32 {\n  return pow(1.0 - b3Saturate(dot(normalize(normal), normalize(viewDir))), max(power, 0.0001));\n}\n\nfn b3ToneMapAces(color: vec3f) -> vec3f {\n  let a = 2.51;\n  let b = 0.03;\n  let c = 2.43;\n  let d = 0.59;\n  let e = 0.14;\n  return clamp((color * (a * color + b)) / (color * (c * color + d) + e), vec3f(0.0), vec3f(1.0));\n}\n", o = "\nstruct B3FullscreenOut {\n  @builtin(position) position: vec4f,\n  @location(0) uv: vec2f,\n}\n\n@vertex\nfn b3FullscreenVertex(@builtin(vertex_index) index: u32) -> B3FullscreenOut {\n  let positions = array<vec2f, 3>(\n    vec2f(-1.0, -1.0),\n    vec2f(3.0, -1.0),\n    vec2f(-1.0, 3.0)\n  );\n  let p = positions[index];\n  var out: B3FullscreenOut;\n  out.position = vec4f(p, 0.0, 1.0);\n  out.uv = p * vec2f(0.5, -0.5) + vec2f(0.5);\n  return out;\n}\n", s = "\nstruct Camera {\n  viewProj: mat4x4f,\n  lightViewProj: mat4x4f,\n  frustum: array<vec4f, 6>,\n  eye: vec4f,\n  lightDir: vec4f,\n  lightColor: vec4f,\n  ambient: vec4f,\n  misc: vec4f,\n  camRight: vec4f,\n  camUp: vec4f,\n  camForward: vec4f,\n};\nstruct Instance {\n  r0: vec4f,\n  r1: vec4f,\n  r2: vec4f,\n  color: vec4f,\n};\n@group(0) @binding(0) var<uniform> cam: Camera;\n@group(0) @binding(1) var shadowMap: texture_depth_2d;\n@group(0) @binding(2) var shadowSamp: sampler_comparison;\n@group(1) @binding(0) var<storage, read> visible: array<u32>;\n@group(1) @binding(1) var<storage, read> instances: array<Instance>;\n@group(1) @binding(2) var tex: texture_2d<f32>;\n@group(1) @binding(3) var samp: sampler;\nstruct MaterialParams { tint: vec4f };\n@group(2) @binding(0) var<uniform> material: MaterialParams;\nstruct MeshOut {\n  @builtin(position) position: vec4f,\n  @location(0) normal: vec3f,\n  @location(1) uv: vec2f,\n  @location(2) color: vec4f,\n  @location(3) worldPos: vec3f,\n};\n@vertex\nfn vs(\n  @location(0) position: vec3f,\n  @location(1) normal: vec3f,\n  @location(2) uv: vec2f,\n  @builtin(instance_index) instanceIndex: u32,\n) -> MeshOut {\n  let inst = instances[visible[instanceIndex]];\n  let local = vec4f(position, 1.0);\n  let world = vec4f(dot(inst.r0, local), dot(inst.r1, local), dot(inst.r2, local), 1.0);\n  var out: MeshOut;\n  out.position = cam.viewProj * world;\n  out.normal = normalize(vec3f(dot(inst.r0.xyz, normal), dot(inst.r1.xyz, normal), dot(inst.r2.xyz, normal)));\n  out.uv = uv;\n  out.color = inst.color;\n  out.worldPos = world.xyz;\n  return out;\n}\n@fragment\nfn fs(input: MeshOut) -> @location(0) vec4f {\n  return input.color * textureSample(tex, samp, input.uv) * material.tint;\n}\n", c = "\nconst PI: f32 = 3.14159265359;\nstruct Camera {\n  viewProj: mat4x4f,\n  lightViewProj: mat4x4f,\n  frustum: array<vec4f, 6>,\n  eye: vec4f,\n  lightDir: vec4f,\n  lightColor: vec4f,\n  ambient: vec4f,\n  misc: vec4f,\n  camRight: vec4f,\n  camUp: vec4f,\n  camForward: vec4f,\n};\nstruct Instance {\n  r0: vec4f, r1: vec4f, r2: vec4f, color: vec4f,\n};\n@group(0) @binding(0) var<uniform> cam: Camera;\n@group(0) @binding(1) var shadowMap: texture_depth_2d;\n@group(0) @binding(2) var shadowSamp: sampler_comparison;\n@group(1) @binding(0) var<storage, read> visible: array<u32>;\n@group(1) @binding(1) var<storage, read> instances: array<Instance>;\n@group(1) @binding(2) var baseColorMap: texture_2d<f32>;\n@group(1) @binding(3) var baseColorSampler: sampler;\nstruct PbrParams {\n  baseColor: vec4f,\n  metallic: f32,\n  roughness: f32,\n  environmentIntensity: f32,\n  exposure: f32,\n  mapFlags: vec4f,\n  emissiveFactor: vec4f,\n};\n@group(2) @binding(0) var<uniform> pbr: PbrParams;\n@group(2) @binding(1) var environmentMap: texture_cube<f32>;\n@group(2) @binding(2) var environmentSampler: sampler;\n@group(2) @binding(3) var metallicRoughnessMap: texture_2d<f32>;\n@group(2) @binding(4) var normalMap: texture_2d<f32>;\n@group(2) @binding(5) var occlusionMap: texture_2d<f32>;\n@group(2) @binding(6) var emissiveMap: texture_2d<f32>;\n@group(2) @binding(7) var materialMapSampler: sampler;\nstruct MeshOut {\n  @builtin(position) position: vec4f,\n  @location(0) normal: vec3f,\n  @location(1) uv: vec2f,\n  @location(2) color: vec4f,\n  @location(3) worldPos: vec3f,\n};\n@vertex\nfn vs(\n  @location(0) position: vec3f,\n  @location(1) normal: vec3f,\n  @location(2) uv: vec2f,\n  @builtin(instance_index) instanceIndex: u32,\n) -> MeshOut {\n  let inst = instances[visible[instanceIndex]];\n  let local = vec4f(position, 1.0);\n  let world = vec4f(dot(inst.r0, local), dot(inst.r1, local), dot(inst.r2, local), 1.0);\n  var out: MeshOut;\n  out.position = cam.viewProj * world;\n  out.normal = normalize(vec3f(dot(inst.r0.xyz, normal), dot(inst.r1.xyz, normal), dot(inst.r2.xyz, normal)));\n  out.uv = uv;\n  out.color = inst.color;\n  out.worldPos = world.xyz;\n  return out;\n}\nfn distributionGGX(nDotH: f32, roughness: f32) -> f32 {\n  let a = max(roughness * roughness, 0.0025);\n  let a2 = a * a;\n  let d = nDotH * nDotH * (a2 - 1.0) + 1.0;\n  return a2 / max(PI * d * d, 0.000001);\n}\nfn geometrySchlickGGX(nDotV: f32, roughness: f32) -> f32 {\n  let r = roughness + 1.0;\n  let k = (r * r) / 8.0;\n  return nDotV / max(nDotV * (1.0 - k) + k, 0.000001);\n}\nfn fresnelSchlick(cosTheta: f32, f0: vec3f) -> vec3f {\n  return f0 + (vec3f(1.0) - f0) * pow(1.0 - clamp(cosTheta, 0.0, 1.0), 5.0);\n}\nfn pbrShadow(worldPos: vec3f, nDotL: f32) -> f32 {\n  if (cam.misc.x < 0.5) { return 1.0; }\n  let lightPos = cam.lightViewProj * vec4f(worldPos, 1.0);\n  if (lightPos.w <= 0.0) { return 1.0; }\n  let ndc = lightPos.xyz / lightPos.w;\n  let uv = vec2f(ndc.x * 0.5 + 0.5, -ndc.y * 0.5 + 0.5);\n  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || ndc.z < 0.0 || ndc.z > 1.0) { return 1.0; }\n  let bias = 0.0008 + 0.002 * (1.0 - nDotL);\n  let texel = 1.0 / 2048.0;\n  var visibility = 0.0;\n  for (var y = -1; y <= 1; y = y + 1) {\n    for (var x = -1; x <= 1; x = x + 1) {\n      visibility += textureSampleCompareLevel(shadowMap, shadowSamp, uv + vec2f(f32(x), f32(y)) * texel, ndc.z - bias);\n    }\n  }\n  return visibility / 9.0;\n}\nfn toneMapAces(color: vec3f) -> vec3f {\n  return clamp((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));\n}\nfn linearToSrgb(color: vec3f) -> vec3f {\n  let low = color * 12.92;\n  let high = 1.055 * pow(max(color, vec3f(0.0)), vec3f(1.0 / 2.4)) - 0.055;\n  return select(high, low, color <= vec3f(0.0031308));\n}\n@fragment\nfn fs(input: MeshOut) -> @location(0) vec4f {\n  let texel = textureSample(baseColorMap, baseColorSampler, input.uv);\n  let base = max(pbr.baseColor.rgb * input.color.rgb * texel.rgb, vec3f(0.0));\n  let alpha = pbr.baseColor.a * input.color.a * texel.a;\n  let mrSample = textureSample(metallicRoughnessMap, materialMapSampler, input.uv);\n  let metallic = clamp(pbr.metallic * select(1.0, mrSample.b, pbr.mapFlags.x > 0.5), 0.0, 1.0);\n  let roughness = clamp(pbr.roughness * select(1.0, mrSample.g, pbr.mapFlags.x > 0.5), 0.045, 1.0);\n  var n = normalize(input.normal);\n  if (pbr.mapFlags.y > 0.5) {\n    let tangentDeriv = dpdx(input.worldPos) * dpdy(input.uv).y - dpdy(input.worldPos) * dpdx(input.uv).y;\n    let bitangentDeriv = -dpdx(input.worldPos) * dpdy(input.uv).x + dpdy(input.worldPos) * dpdx(input.uv).x;\n    let tangent = normalize(tangentDeriv);\n    let bitangent = normalize(bitangentDeriv);\n    let tangentNormal = textureSample(normalMap, materialMapSampler, input.uv).xyz * 2.0 - vec3f(1.0);\n    n = normalize(mat3x3f(tangent, bitangent, n) * tangentNormal);\n  }\n  let v = normalize(cam.eye.xyz - input.worldPos);\n  let l = normalize(cam.lightDir.xyz);\n  let h = normalize(v + l);\n  let nDotV = max(dot(n, v), 0.001);\n  let nDotL = max(dot(n, l), 0.0);\n  let nDotH = max(dot(n, h), 0.0);\n  let vDotH = max(dot(v, h), 0.0);\n  let f0 = mix(vec3f(0.04), base, metallic);\n  let f = fresnelSchlick(vDotH, f0);\n  let d = distributionGGX(nDotH, roughness);\n  let g = geometrySchlickGGX(nDotV, roughness) * geometrySchlickGGX(nDotL, roughness);\n  let specular = (d * g * f) / max(4.0 * nDotV * max(nDotL, 0.001), 0.001);\n  let diffuseWeight = (vec3f(1.0) - f) * (1.0 - metallic);\n  let diffuse = diffuseWeight * base / PI;\n  let shadow = pbrShadow(input.worldPos, nDotL);\n  let direct = (diffuse + specular) * cam.lightColor.rgb * cam.lightColor.w * nDotL * shadow;\n\n  let reflection = reflect(-v, n);\n  let maxMip = f32(textureNumLevels(environmentMap) - 1);\n  let lod = roughness * maxMip;\n  let irradiance = textureSampleLevel(environmentMap, environmentSampler, n, maxMip).rgb;\n  let prefiltered = textureSampleLevel(environmentMap, environmentSampler, reflection, lod).rgb;\n  let ambientDiffuse = irradiance * base * (1.0 - metallic);\n  let ambientSpecular = prefiltered * fresnelSchlick(nDotV, f0);\n  let aoSample = textureSample(occlusionMap, materialMapSampler, input.uv).r;\n  let ao = select(1.0, aoSample, pbr.mapFlags.z > 0.5);\n  let emissiveSample = textureSample(emissiveMap, materialMapSampler, input.uv).rgb;\n  let emissive = select(vec3f(0.0), emissiveSample * pbr.emissiveFactor.rgb, pbr.mapFlags.w > 0.5);\n  let ambient = ((ambientDiffuse + ambientSpecular) * pbr.environmentIntensity + cam.ambient.rgb * base * (1.0 - metallic)) * ao;\n\n  let mapped = toneMapAces(max((direct + ambient + emissive) * pbr.exposure, vec3f(0.0)));\n  return vec4f(linearToSrgb(mapped), alpha);\n}\n";
+export { t as ShaderCompilationError, a as WGSL_COLOR, o as WGSL_FULLSCREEN_VERTEX, s as WGSL_MESH_MATERIAL, i as WGSL_NOISE, c as WGSL_PBR_MESH, n as compileWGSL, r as createFullscreenPipeline, e as normalizeWGSLSource };
+
+//# sourceMappingURL=shaders.js.map

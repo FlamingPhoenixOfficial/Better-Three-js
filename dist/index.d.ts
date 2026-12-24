@@ -16,4 +16,4 @@ export { createPbrMeshMaterial, type PbrMaterialOptions } from './modules/pbr';
 export { createFullscreenPass, createComputePass, WGSL_BLOOM_THRESHOLD, WGSL_GAUSSIAN_BLUR, WGSL_BLOOM_COMPOSITE, WGSL_DEPTH_OF_FIELD, WGSL_SCREEN_SPACE, type FullscreenPass, type ComputePass } from './modules/post-processing';
 export { RenderGraph, CompiledRenderGraph, type GraphTextureHandle, type GraphPassDescriptor, type GraphPassContext } from './modules/render-graph';
 export { createEnvironmentMap, WGSL_EQUIRECT_TO_CUBE, WGSL_ENVIRONMENT_PREFILTER, type EnvironmentMap, type EnvironmentMapOptions } from './modules/environment';
-export { AutomaticPostProcessing, WGSL_AUTOMATIC_POST_PROCESSING, type PostProcessingOptions, type PostProcessingConfiguration } from './modules/automatic-post-processing';
+export { AutomaticPostProcessing, WGSL_AUTOMATIC_POST_PROCESSING, WGSL_AUTOMATIC_DEPTH_OF_FIELD, type PostProcessingOptions, type PostProcessingConfiguration, type PostProcessingFrame, type BloomOptions, type DepthOfFieldOptions, type BloomSetting, type DepthOfFieldSetting, type ResolvedBloomOptions, type ResolvedDepthOfFieldOptions } from './modules/automatic-post-processing';

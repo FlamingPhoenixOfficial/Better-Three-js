@@ -27,4 +27,4 @@ export { RenderGraph, CompiledRenderGraph, type GraphTextureHandle, type GraphPa
 
 export { createEnvironmentMap, WGSL_EQUIRECT_TO_CUBE, WGSL_ENVIRONMENT_PREFILTER, type EnvironmentMap, type EnvironmentMapOptions } from './modules/environment';
 
-export { AutomaticPostProcessing, WGSL_AUTOMATIC_POST_PROCESSING, type PostProcessingOptions, type PostProcessingConfiguration } from './modules/automatic-post-processing';
+export { AutomaticPostProcessing, WGSL_AUTOMATIC_POST_PROCESSING, WGSL_AUTOMATIC_DEPTH_OF_FIELD, type PostProcessingOptions, type PostProcessingConfiguration, type PostProcessingFrame, type BloomOptions, type DepthOfFieldOptions, type BloomSetting, type DepthOfFieldSetting, type ResolvedBloomOptions, type ResolvedDepthOfFieldOptions } from './modules/automatic-post-processing';

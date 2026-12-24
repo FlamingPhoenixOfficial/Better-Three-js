@@ -7,7 +7,7 @@ Run `npm run bench` (needs Chrome; set `CHROME_PATH` if Chrome is not found),
 
 | Target | Result | Status |
 | --- | --- | --- |
-| Smaller core: small game under 30 KB gzip | 18.17 KB gzip (three.js: 125.70 KB, 0.14x) | Met |
+| Smaller core: small game under 30 KB gzip | 25.15 KB gzip (three.js: 125.70 KB, 0.20x) | Met |
 | Easier API: sample game at most half the lines of three.js | 63 lines vs 191 lines (0.33x) | Met |
 | Faster with many objects: 50,000 instanced cubes, 60 FPS on a mid-range laptop | 301 FPS (3.34 ms/frame) vs three.js 442 FPS (2.27 ms/frame) | 60 FPS met; three.js is faster in this scene |
 | VFX capacity: 1,000,000 additive particles at 60 FPS on a mid-range laptop | 94.4 FPS average at 1,000,000; 60.9 FPS average at 2,000,000 (3 runs) | Met |
@@ -57,12 +57,14 @@ library: Vite production build, minified, gzip level 9.
 
 | Build | Raw | Gzip |
 | --- | --- | --- |
-| Better-Three-js (core entry, no extra modules) | 57.8 KB | 18.17 KB |
+| Better-Three-js (core entry, no extra modules) | 85.8 KB | 25.15 KB |
 | three.js | 516.4 KB | 125.70 KB |
 
-The VFX code lives in the core entry because `Game.vfx()` calls it, so the small-app bundle grew
-from 13.17 KB to 18.17 KB gzip (16.73 KB before the depth sort and sprite textures). The library's
-own budget check (`npm run check:size`) reports `dist/index.js` at 17.31 KB gzip (budget 30 KB).
+The VFX code lives in the core entry because `Game.vfx()` calls it, and the core entry also exports
+the material, render-graph, PBR and post-processing systems. The small-app bundle grew from 18.17 KB
+to 25.15 KB gzip after depth-sorted VFX, sprite textures and the post-processing stack (bloom and
+depth of field) were added. The library's own budget check (`npm run check:size`) reports
+`dist/index.js` at 19.54 KB gzip (budget 30 KB).
 
 ## Lines of code
 

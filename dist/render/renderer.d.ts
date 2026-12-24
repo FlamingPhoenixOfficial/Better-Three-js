@@ -99,6 +99,8 @@ export declare class Renderer {
     private depthView;
     private width;
     private height;
+    private cameraNear;
+    private cameraFar;
     private batchMap;
     private meshIds;
     private nextMeshId;

@@ -1,10 +1,21 @@
 # Changelog
 
-## Unreleased
+## v0.1.3 - 2026-12-24
 
+Post-processing, new modules and polish:
+
+- Managed post-processing (`game.renderer.configurePostProcessing()`) now includes **bloom** and **depth of field** together with ACES tone mapping, exposure, vignette and chromatic aberration.
+  - `bloom`: bright-pass threshold with a soft knee, half-resolution horizontal/vertical Gaussian blur pairs, then an additive composite. Options: `threshold`, `knee`, `strength`, `radius`, `passes` (1 to 4).
+  - `depthOfField`: scene-depth blur around a focus distance in world units, with a 20-tap golden-angle spiral blur. Options: `focusDistance`, `focusRange`, `maxBlur` (scaled to the render height).
+  - Options are validated; bloom and depth of field are off by default, so the default renderer path is unchanged. Intermediate targets resize with the renderer and are released when an effect is turned off.
+- New playground demo "Bloom + DOF".
 - VFX: new `texture` option for particle sprites. RGB tints the particle and alpha cuts its shape; the default is the soft round glow. The texture can be changed later with `set({ texture })`.
 - VFX: new `sort: true` option depth-sorts particles back to front before drawing (GPU bucket sort with 2048 depth buckets), so alpha-blended smoke overlaps in the right order.
 - VFX test page: new "Smoke (depth-sorted)" and "Textured sparks" scenarios.
+- New modules merged since v0.1.2, each with its own entry point: entity-component system (`ecs`), A* navigation grid (`pathfinding`), 3D collision queries (`collision`), scene serialization (`scene`), tweens and easing (`animation`), ray and bounding-volume queries (`spatial`), shader material system (`materials`), metallic-roughness PBR materials (`pbr`), environment map baking (`environment`), render graph (`render-graph`), WGSL shader toolkit (`shaders`) and custom fullscreen/compute passes (`post-processing`).
+- New live WGSL shader playground page, shader benchmarks and updated docs.
+- Fixed: the demo site and game loop now clamp frame time steps to zero or more, so the first frame can no longer throw "Tween delta must be finite and non-negative".
+- Fixed: the README PBR spawn example now uses `at: [0, 0, 0]`.
 
 ## v0.1.2 - 2026-12-18
 

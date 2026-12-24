@@ -126,6 +126,8 @@ export class Renderer {
   private depthView: GPUTextureView | null = null;
   private width = 0;
   private height = 0;
+  private cameraNear = 0.1;
+  private cameraFar = 500;
   private batchMap = new Map<string, Batch>();
   private meshIds = new WeakMap<MeshDef, number>();
   private nextMeshId = 1;
@@ -607,6 +609,8 @@ export class Renderer {
   /** Write camera, frustum and light data for this frame. */
   writeCamera(eye: Vec3, target: Vec3, fovY: number, near: number, far: number): void {
     const aspect = Math.max(1, this.width) / Math.max(1, this.height);
+    this.cameraNear = near;
+    this.cameraFar = far;
     const view = mat4LookAt(eye, target);
     const proj = mat4Perspective(fovY, aspect, near, far);
     const vp = mat4Multiply(proj, view);
@@ -768,7 +772,15 @@ export class Renderer {
       if (v.draw(pass)) draws++;
     }
     pass.end();
-    if (this.postProcessing.enabled) this.postProcessing.encode(enc, this.sceneColorView!, outputView);
+    if (this.postProcessing.enabled) {
+      this.postProcessing.encode(enc, this.sceneColorView!, outputView, {
+        depth: this.depthView,
+        near: this.cameraNear,
+        far: this.cameraFar,
+        width: this.width,
+        height: this.height,
+      });
+    }
     if (timing) {
       enc.resolveQuerySet(this.querySet!, 0, 6, this.queryResolve!, 0);
       enc.copyBufferToBuffer(this.queryResolve!, 0, this.queryRead!, 0, 48);
