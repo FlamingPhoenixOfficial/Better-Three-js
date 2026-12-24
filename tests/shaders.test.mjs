@@ -67,6 +67,6 @@ test('shader toolkit: fullscreen source joins stages with a real newline', async
     async createRenderPipelineAsync() { return {}; },
   };
   await createFullscreenPipeline(device, '@fragment fn fs(input: B3FullscreenOut) -> @location(0) vec4f { return vec4f(1.0); }', { format: 'rgba8unorm' });
-  assert.ok(source.includes('}\n@fragment'));
+  assert.ok(source.includes('}\n\n@fragment'));
   assert.ok(!source.includes('}\\n\\n@fragment'));
 });
