@@ -78,6 +78,10 @@
     "./post-processing": {
       "types": "./dist/modules/post-processing.d.ts",
       "import": "./dist/post-processing.js"
+    },
+    "./environment": {
+      "types": "./dist/modules/environment.d.ts",
+      "import": "./dist/environment.js"
     }
   },
   "files": [
