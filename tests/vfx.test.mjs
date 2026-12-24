@@ -95,8 +95,8 @@ function hostFor(gpu, removed = []) {
 function uniformOf(gpu) {
   const buf = gpu.buffers.find((b) => (b.desc.usage & GPUBufferUsage.UNIFORM) !== 0);
   return {
-    f32: new Float32Array(buf.data.buffer, buf.data.byteOffset, 32),
-    u32: new Uint32Array(buf.data.buffer, buf.data.byteOffset, 32),
+    f32: new Float32Array(buf.data.buffer, buf.data.byteOffset, 36),
+    u32: new Uint32Array(buf.data.buffer, buf.data.byteOffset, 36),
   };
 }
 
@@ -224,4 +224,23 @@ test('vfx: readback updates live count and dispose frees buffers', async () => {
   const pass = { setPipeline() {}, setBindGroup() {}, drawIndirect() {} };
   assert.equal(v.draw(pass), false);
   assert.ok(gpu.buffers.every((b) => b.destroyed));
+});
+
+test('vfx: rotation, spin and turbulence pack into extended uniforms', () => {
+  const gpu = fakeGpu();
+  const v = new Vfx(hostFor(gpu), {
+    max: 64, rotation: [-1.25, 2.5], spin: 3.75, turbulence: 0.8,
+  });
+  v.simulate(gpu.encoder, 1 / 60);
+  const f = uniformOf(gpu).f32;
+  assert.equal(f[32], 3.75);
+  assert.equal(f[33], 0.8);
+  assert.equal(f[34], -1.25);
+  assert.equal(f[35], 2.5);
+  v.set({ rotation: 0.5, spin: -2, turbulence: 0 });
+  v.simulate(gpu.encoder, 1 / 60);
+  assert.equal(f[32], -2);
+  assert.equal(f[33], 0);
+  assert.equal(f[34], 0.5);
+  assert.equal(f[35], 0.5);
 });
