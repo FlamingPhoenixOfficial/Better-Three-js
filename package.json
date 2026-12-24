@@ -34,6 +34,14 @@
     "./gltf": {
       "types": "./dist/gltf.d.ts",
       "import": "./dist/gltf.js"
+    },
+    "./animation": {
+      "types": "./dist/modules/animation.d.ts",
+      "import": "./dist/animation.js"
+    },
+    "./spatial": {
+      "types": "./dist/modules/spatial.d.ts",
+      "import": "./dist/spatial.js"
     }
   },
   "files": [
