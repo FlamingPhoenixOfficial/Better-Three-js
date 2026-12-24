@@ -70,6 +70,10 @@
     "./render-graph": {
       "types": "./dist/modules/render-graph.d.ts",
       "import": "./dist/render-graph.js"
+    },
+    "./pbr": {
+      "types": "./dist/modules/pbr.d.ts",
+      "import": "./dist/pbr.js"
     }
   },
   "files": [
