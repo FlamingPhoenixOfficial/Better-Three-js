@@ -32,7 +32,16 @@ test('detects box-box and sphere-box contacts, including reversed order', () => 
   assert.equal(contact.penetration, 0.5);
 });
 
-test('sphere fully inside a box selects an outward-separation normal', () => {\n  const world = new CollisionWorld3D();\n  world.add({ position: [0, 0, 0], shape: { type: 'sphere', radius: 0.5 } });\n  world.add({ position: [0, 0, 0], shape: { type: 'box', halfExtents: [1, 1, 1] } });\n  const [contact] = world.detect();\n  assert.equal(contact.normal[0], 1);\n  assert.equal(contact.penetration, 1.5);\n});\n\ntest('collision masks require mutual layer acceptance', () => {
+test('sphere fully inside a box selects an outward-separation normal', () => {
+  const world = new CollisionWorld3D();
+  world.add({ position: [0, 0, 0], shape: { type: 'sphere', radius: 0.5 } });
+  world.add({ position: [0, 0, 0], shape: { type: 'box', halfExtents: [1, 1, 1] } });
+  const [contact] = world.detect();
+  assert.equal(contact.normal[0], 1);
+  assert.equal(contact.penetration, 1.5);
+});
+
+test('collision masks require mutual layer acceptance', () => {
   const world = new CollisionWorld3D();
   world.add({ position: [0, 0, 0], shape: { type: 'sphere', radius: 1 }, layer: 1, mask: 2 });
   world.add({ position: [0.5, 0, 0], shape: { type: 'sphere', radius: 1 }, layer: 2, mask: 4 });
