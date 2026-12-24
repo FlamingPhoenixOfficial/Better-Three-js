@@ -1,4 +1,4 @@
-import { createFullscreenPipeline, type FullscreenPass } from './shaders';
+import { createFullscreenPipeline } from './shaders';
 
 export interface PostProcessingOptions {
   enabled?: boolean;
