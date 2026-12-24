@@ -1,4 +1,5 @@
 // Demo playground for the docs site. Runs the library straight from source.
+import { initFeatureLabs } from './labs';
 
 import {
   createGame, Cube, Plane, Sphere, showErrorScreen,
@@ -314,4 +315,5 @@ async function main(): Promise<void> {
   });
 }
 
+initFeatureLabs();
 void main();

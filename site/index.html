@@ -3,24 +3,43 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Better-Three-js — WebGPU 3D games for the web</title>
-  <meta name="description" content="A small, fast, WebGPU-first 3D game library for the web, built from scratch." />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Better-Three-js — WebGPU game engine toolkit</title>
+  <meta name="description" content="A compact, WebGPU-first 3D game toolkit with GPU particles, ECS, A* pathfinding, collision detection, scene serialization and interactive benchmarks." />
   <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <p class="brand">Better-Three-js</p>
-    <p class="tag">A small, fast, WebGPU-first 3D game library for the web. Built from scratch.</p>
+    <p class="brand">Better-Three-js <span class="version">ENGINE TOOLKIT</span></p>
+    <p class="tag">A small, fast, WebGPU-first 3D game library for the web. Built from scratch, with modular gameplay systems.</p>
     <p class="links">
       <a href="https://github.com/FlamingPhoenixOfficial/Better-Three-js">GitHub repository</a>
+      <a href="#feature-labs">Explore feature labs</a>
+      <a href="#benchmarks">Benchmark results</a>
     </p>
   </div>
 </header>
 
 <main>
-  <section class="stage wrap">
-    <div class="tabs" role="tablist" aria-label="Demos">
+  <section class="hero wrap">
+    <div>
+      <p class="eyebrow">WEBGPU · TYPESCRIPT · MODULAR BY DESIGN</p>
+      <h1>Build worlds.<br><span>Not engine plumbing.</span></h1>
+      <p class="hero-copy">A lightweight 3D game foundation with a data-oriented renderer, GPU-driven drawing and optional systems for animation, collision, navigation, entities and scene persistence.</p>
+      <div class="hero-actions"><a class="action primary" href="#playground">Try the live playground</a><a class="action" href="#feature-labs">Run the systems labs</a></div>
+      <p class="hero-note">WebGPU is required for the 3D playground. The systems labs below run independently of the renderer.</p>
+    </div>
+    <div class="hero-stats">
+      <div><strong>18.17 KB</strong><span>core gzip · measured build</span></div>
+      <div><strong>2M</strong><span>particle capacity tested</span></div>
+      <div><strong>12</strong><span>modular package entry points</span></div>
+    </div>
+  </section>
+
+  <section class="stage wrap" id="playground">
+    <div class="section-head"><div><p class="eyebrow">LIVE WEBGPU PLAYGROUND</p><h2>See the renderer in action</h2></div><span class="section-kicker">Drag to orbit · switch scenes</span></div>
+    <div class="tabs" role="tablist" aria-label="3D demos">
       <button class="tab" data-demo="cube">Spinning cube</button>
       <button class="tab" data-demo="textured">Textured</button>
       <button class="tab" data-demo="model">glTF model</button>
@@ -28,94 +47,98 @@
       <button class="tab" data-demo="vfx">VFX particles</button>
       <button class="tab" data-demo="game">Top-down game</button>
     </div>
-    <div class="viewport" id="stage">
-      <canvas id="view"></canvas>
-      <div id="hud"></div>
+    <div class="viewport" id="stage"><canvas id="view"></canvas><div id="hud"></div></div>
+    <p class="hint" id="hint">Loading WebGPU playground...</p>
+  </section>
+
+  <section class="feature-overview wrap">
+    <div class="section-head"><div><p class="eyebrow">ENGINE MODULES</p><h2>Systems that work together—or on their own</h2></div><span class="section-kicker">Import only what you need</span></div>
+    <div class="feature-grid">
+      <article class="feature-card"><span class="feature-icon">01</span><h3>Entity-component systems</h3><p>Keep gameplay data separate from rendering. Typed component definitions, fast queries, lifecycle helpers and priority-ordered systems.</p><code>better-three-js/ecs</code></article>
+      <article class="feature-card"><span class="feature-icon">02</span><h3>A* navigation</h3><p>Mutable tile grids, four- or eight-way movement, diagonal costs and corner-cutting protection for tactical movement and NPC routing.</p><code>better-three-js/pathfinding</code></article>
+      <article class="feature-card"><span class="feature-icon">03</span><h3>3D collision queries</h3><p>Sphere and axis-aligned box contacts, contact normals, penetration depth and 32-bit collision layer/mask filtering.</p><code>better-three-js/collision</code></article>
+      <article class="feature-card"><span class="feature-icon">04</span><h3>Scene serialization</h3><p>Versioned JSON scenes, hierarchy validation, component schemas, migrations, size/depth limits and injectable persistence.</p><code>better-three-js/scene</code></article>
+      <article class="feature-card"><span class="feature-icon">05</span><h3>Property animation</h3><p>Numeric tweens with easing, delay, repeat, yoyo, completion callbacks and a manager designed for game-loop updates.</p><code>better-three-js/animation</code></article>
+      <article class="feature-card"><span class="feature-icon">06</span><h3>Spatial queries</h3><p>3D AABB overlap, point containment, ray/AABB and ray/sphere tests with bounded ray distances and safe degenerate handling.</p><code>better-three-js/spatial</code></article>
     </div>
-    <p class="hint" id="hint">Loading...</p>
+  </section>
+
+  <section class="labs wrap" id="feature-labs">
+    <div class="section-head"><div><p class="eyebrow">INTERACTIVE FEATURE LABS</p><h2>Test the systems yourself</h2><p class="section-copy">These small live experiments call the actual TypeScript modules used by the package. No WebGPU device is needed for these renderer-independent systems.</p></div><span class="section-kicker">Live module demos</span></div>
+    <div class="lab-grid">
+      <article class="lab-card lab-wide"><div class="lab-title"><div><span class="eyebrow">01 / ECS</span><h3>Entity-component simulation</h3></div><button class="small-button" id="ecs-reset">Clear world</button></div><p>128 entities are updated by a priority-ordered system. Queries select entities that contain both Position and Velocity components.</p><div id="ecs-output" class="lab-output"></div></article>
+      <article class="lab-card lab-wide"><div class="lab-title"><div><span class="eyebrow">02 / A*</span><h3>Navigation grid explorer</h3></div><div class="button-row"><button class="small-button" id="path-diagonal">Diagonal: off</button><button class="small-button" id="path-clear">Clear walls</button></div></div><p>Click any cell to add or remove an obstacle. The shortest route is recalculated immediately.</p><div id="path-grid" class="path-grid" aria-label="Interactive A star navigation grid"></div><p id="path-status" class="lab-status" aria-live="polite"></p><div class="legend"><span><i class="legend-start"></i>Start</span><span><i class="legend-goal"></i>Goal</span><span><i class="legend-path"></i>Path</span><span><i class="legend-wall"></i>Obstacle</span></div></article>
+      <article class="lab-card"><div class="lab-title"><div><span class="eyebrow">03 / COLLISION</span><h3>Move a collider</h3></div></div><p>Move the first sphere and watch the collision world report contacts and penetration depth.</p><label class="control-label" for="collision-slider">Sphere position</label><input id="collision-slider" type="range" min="-3" max="2" step="0.05" value="-1.1" /><div id="collision-output" class="lab-output"></div></article>
+      <article class="lab-card"><div class="lab-title"><div><span class="eyebrow">04 / SCENE</span><h3>Serialize a scene</h3></div><button class="small-button" id="scene-copy">Copy JSON</button></div><p>Build a small scene document, stringify it, parse it back and validate the hierarchy and JSON data.</p><p id="scene-meta" class="lab-status"></p><pre class="json-preview"><code id="scene-json"></code></pre><p id="scene-copy-status" class="lab-status" aria-live="polite"></p></article>
+      <article class="lab-card"><div class="lab-title"><div><span class="eyebrow">05 / ANIMATION</span><h3>Tween and easing</h3></div><button class="small-button" id="tween-restart">Replay</button></div><p>A real TweenManager animates a numeric property with elastic easing over 2.2 seconds.</p><div class="tween-track"><div id="tween-bar"></div></div><div class="tween-meta"><strong id="tween-value">0%</strong><span id="tween-status">Ready</span></div></article>
+      <article class="lab-card"><div class="lab-title"><div><span class="eyebrow">06 / SPATIAL</span><h3>Raycast queries</h3></div></div><p>Cast a ray through a box and sphere. The module returns the nearest valid hit point and distance.</p><div class="ray-diagram"><span class="ray-line"></span><span class="ray-box"></span><span class="ray-sphere"></span></div><div id="spatial-output" class="lab-output"></div></article>
+    </div>
+  </section>
+
+  <section class="benchmarks wrap" id="benchmarks">
+    <div class="section-head"><div><p class="eyebrow">MEASURED PERFORMANCE</p><h2>Benchmarks, with the methodology included</h2><p class="section-copy">Published spot-check measurements from one Intel Iris Xe laptop running Chrome on the real GPU. Results vary by device, browser, drivers, thermal state and scene.</p></div><a class="text-link" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/blob/main/BENCHMARKS.md">Full benchmark methodology ↗</a></div>
+    <div class="benchmark-highlights">
+      <div><strong>18.17 KB</strong><span>gzip core build</span><small>30 KB budget · passed</small></div>
+      <div><strong>94.4 FPS</strong><span>1 million additive particles</span><small>3-run average</small></div>
+      <div><strong>60.9 FPS</strong><span>2 million additive particles</span><small>3-run average</small></div>
+      <div><strong>299.4 FPS</strong><span>mixed battle scene</span><small>287 cubes + 90k particles</small></div>
+    </div>
+    <div class="benchmark-panel">
+      <h3>Particle scale test · average completed FPS</h3>
+      <p>Measured GPU-completed frames, not just requestAnimationFrame callbacks. Bars share a 0–600 FPS scale.</p>
+      <div class="bar-chart" role="img" aria-label="Particle scale benchmark: 10 thousand particles 462 FPS; 50 thousand 590.7 FPS; 100 thousand 495.8 FPS; 250 thousand 267.3 FPS; 500 thousand 176.2 FPS; 1 million 94.4 FPS; 2 million 60.9 FPS.">
+        <div class="bar-row"><span>10k</span><i><b style="width:78.2%"></b></i><strong>462.0</strong></div>
+        <div class="bar-row"><span>50k</span><i><b style="width:98.5%"></b></i><strong>590.7</strong></div>
+        <div class="bar-row"><span>100k</span><i><b style="width:83.9%"></b></i><strong>495.8</strong></div>
+        <div class="bar-row"><span>250k</span><i><b style="width:45.3%"></b></i><strong>267.3</strong></div>
+        <div class="bar-row"><span>500k</span><i><b style="width:29.8%"></b></i><strong>176.2</strong></div>
+        <div class="bar-row"><span>1M</span><i><b style="width:16%"></b></i><strong>94.4</strong></div>
+        <div class="bar-row"><span>2M</span><i><b style="width:10.3%"></b></i><strong>60.9</strong></div>
+      </div>
+      <p class="chart-note">Values are from the committed benchmark report; 50k reached 590.7 FPS in this run set. They are not a promise of performance on other hardware.</p>
+    </div>
+    <div class="benchmark-panel">
+      <h3>Small application bundle · gzip</h3>
+      <div class="size-compare"><div><span>Better-Three-js</span><strong>18.17 KB</strong><i><b style="width:14.45%"></b></i></div><div><span>three.js</span><strong>125.70 KB</strong><i><b style="width:100%"></b></i></div></div>
+      <p class="chart-note">Same small sample app, Vite production build, minified and gzip level 9. Core entry only; optional modules are separate imports.</p>
+    </div>
+    <div class="benchmark-caveat"><strong>Honest comparison:</strong> In the 50,000-instanced-cube scene, Better-Three-js averaged 301.1 FPS while three.js averaged 442.3 FPS on this test machine. The target was a stable 60 FPS, not a claim that this engine beats three.js in every workload. Full runs, setup and limitations are documented in the benchmark report.</div>
+    <div class="bench-actions"><a class="action primary" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/blob/main/BENCHMARKS.md">Read full results</a><a class="action" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/tree/main/bench">Browse benchmark source</a><a class="action" href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/actions">View CI runs</a></div>
   </section>
 
   <section class="docs wrap">
-    <h2>Use it from GitHub</h2>
-    <p>No server to host. The repo is the package.</p>
-
-    <h3>1. With npm, straight from a version tag</h3>
-    <pre><code>npm install github:FlamingPhoenixOfficial/Better-Three-js#v0.1.0</code></pre>
-    <p>A <code>prepare</code> script builds the package during install. Works with Vite, Webpack and other tools.</p>
-
-    <h3>2. In a plain web page, with no build tool</h3>
-    <pre><code>import { createGame, Cube, Plane } from "https://esm.sh/gh/FlamingPhoenixOfficial/Better-Three-js@v0.1.0"</code></pre>
-    <p>The CDN reads the GitHub tag and serves the file. A second CDN, jsDelivr, serves the built files from the release tag:</p>
-    <pre><code>https://cdn.jsdelivr.net/gh/FlamingPhoenixOfficial/Better-Three-js@v0.1.0/dist/index.js</code></pre>
-
-    <h3>3. Download the files</h3>
-    <p>Every release has the built JavaScript files attached as GitHub Release assets. Download them and put them in your project.</p>
-
-    <h2>Quick start</h2>
+    <div class="section-head"><div><p class="eyebrow">GET STARTED</p><h2>Install the package</h2></div></div>
+    <h3>Install from GitHub</h3><pre><code>npm install github:FlamingPhoenixOfficial/Better-Three-js#main</code></pre>
+    <p>The package builds during installation. For reproducible applications, pin a release tag or commit instead of tracking <code>main</code>.</p>
+    <h3>Quick start</h3>
     <pre><code>import { createGame, Cube, Plane } from 'better-three-js';
 
-const game = await createGame();            // makes a full-window canvas
-
+const game = await createGame();
 game.background(0x0e1420);
 game.world.spawn(Plane, { at: [0, 0, 0], scale: [20, 1, 20], color: 0x2b3446 });
 const cube = game.world.spawn(Cube, { at: [0, 1, 0], color: 0xff8a3d });
-
 game.cameras.thirdPerson(cube, { distance: 6 });
 game.onUpdate((dt) =&gt; game.world.turn(cube, dt));
 game.start();</code></pre>
-    <p>Try it on this page: the playground above runs the same library from source with the WebGPU renderer, GPU culling, shadows, and the optional modules.</p>
-
-    <h2>What is inside</h2>
-    <ul>
-      <li><strong>WebGPU only.</strong> No WebGL layer. Shaders in WGSL.</li>
-      <li><strong>Data-oriented core.</strong> Entities live in flat typed arrays.</li>
-      <li><strong>GPU-driven drawing.</strong> A compute shader culls instances, then the card draws with indirect calls.</li>
-      <li><strong>GPU particles (VFX).</strong> A compute shader moves and recycles particles on the card. Each emitter draws soft additive or alpha-blended sprites in one indirect call.</li>
-      <li><strong>Built-in cameras.</strong> Third-person follow and top-down orbit.</li>
-      <li><strong>Input.</strong> Keys, mouse, touch stick, gamepad.</li>
-      <li><strong>glTF loader.</strong> Load .gltf and .glb models.</li>
-      <li><strong>Directional shadows.</strong> One shadow map with a 3x3 soft edge.</li>
-      <li><strong>Small core, optional parts.</strong> Physics, audio, save and asset helpers are separate entry points.</li>
-    </ul>
-
-    <h2>API at a glance</h2>
-    <table>
-      <tr><th>Call</th><th>What it does</th></tr>
-      <tr><td><code>createGame(options?)</code></td><td>Starts WebGPU. Returns the game object.</td></tr>
-      <tr><td><code>game.world.spawn(mesh, options)</code></td><td>Adds an object. Pass a mesh or a loaded model. Returns an entity id.</td></tr>
-      <tr><td><code>game.world.set(id, options)</code></td><td>Changes position, rotation, scale, color, visible or parent.</td></tr>
-      <tr><td><code>game.world.move(id, dx, dy, dz)</code></td><td>Moves an object by a step.</td></tr>
-      <tr><td><code>game.world.turn(id, yaw)</code></td><td>Turns an object around its Y axis, in radians.</td></tr>
-      <tr><td><code>game.world.destroy(id)</code></td><td>Removes an object.</td></tr>
-      <tr><td><code>game.cameras.topDown(target, options)</code></td><td>Angled top-down camera that can follow an entity.</td></tr>
-      <tr><td><code>game.cameras.thirdPerson(target, options)</code></td><td>Follow camera. Change <code>rig.yaw</code> and <code>rig.pitch</code> to orbit.</td></tr>
-      <tr><td><code>game.light(options)</code></td><td>Direction, color, intensity, ambient light and shadows.</td></tr>
-      <tr><td><code>game.vfx(options)</code></td><td>Adds a GPU particle emitter. Options: <code>max</code>, <code>at</code>, <code>spread</code>, <code>velocity</code>, <code>speed</code>, <code>gravity</code>, <code>drag</code>, <code>life</code>, <code>size</code>, <code>color</code>, <code>colorEnd</code>, <code>texture</code>, <code>rate</code>, <code>blend</code>, <code>intensity</code>, <code>sort</code>. Pass <code>texture</code> for a custom sprite (default: soft glow). Set <code>sort: true</code> with <code>blend: 'alpha'</code> to depth-sort particles far to near. The emitter has <code>set()</code>, <code>burst()</code>, <code>clear()</code>, <code>prewarm()</code> and <code>dispose()</code>.</td></tr>
-      <tr><td><code>game.input</code></td><td><code>move</code>, <code>look</code>, <code>down(code)</code>, <code>pressed(code)</code>, <code>gamepad</code>.</td></tr>
-      <tr><td><code>game.onUpdate(fn)</code></td><td>Runs game logic at the fixed step (default 1/60 s).</td></tr>
-      <tr><td><code>game.start()</code> / <code>stop()</code> / <code>dispose()</code></td><td>Control the game loop.</td></tr>
-      <tr><td><code>game.loadTexture(url)</code>, <code>game.createTexture(canvas)</code></td><td>Load or make a texture.</td></tr>
-      <tr><td><code>game.loadModel(url)</code></td><td>Loads a .gltf or .glb model. Spawn it with <code>world.spawn(model)</code>.</td></tr>
-      <tr><td><code>game.stats.show()</code></td><td>Shows FPS, frame time, object count and draw calls.</td></tr>
-    </table>
-
-    <h2>Optional modules</h2>
-    <pre><code>import { moveCircle, circlesOverlap } from 'better-three-js/physics';
-import { createAudio } from 'better-three-js/audio';
-import { save, load } from 'better-three-js/save';
-import { loadText, loadJSON, loadImageBitmap } from 'better-three-js/assets';
-import { parseGLTF, loadGLTF } from 'better-three-js/gltf';</code></pre>
-
-    <h2>Limits in 0.1</h2>
-    <ul>
-      <li>Needs a browser with WebGPU. There is no WebGL fallback.</li>
-      <li>glTF files are merged into one mesh with the first material's color and texture. Metallic-roughness maps, skinning and animation are not read yet.</li>
-      <li>VFX particles are not depth-sorted by default. Additive blending is the default; for smoke and dust use <code>blend: 'alpha'</code>, and add <code>sort: true</code> to draw far particles first.</li>
-      <li>Not in 0.1: 2D engine, visual editor, full physics, networking.</li>
-    </ul>
+    <h3>Optional systems</h3>
+    <pre><code>import { TweenManager, easing } from 'better-three-js/animation';
+import { raycastAabb, raycastSphere } from 'better-three-js/spatial';
+import { ECSWorld, defineComponent } from 'better-three-js/ecs';
+import { NavigationGrid } from 'better-three-js/pathfinding';
+import { CollisionWorld3D } from 'better-three-js/collision';
+import { createScene, SceneSerializer, saveScene, loadScene } from 'better-three-js/scene';</code></pre>
+    <h3>Benchmark locally</h3>
+    <pre><code>npm ci
+npm run bench
+npm run bench:vfx
+npm run bench:size
+npm run bench:lines</code></pre>
+    <p>Benchmark scripts need Chrome; set <code>CHROME_PATH</code> if it is not detected automatically. The VFX runner uses WebGPU and real-GPU completed-frame measurements when the adapter supports the required features.</p>
+    <h3>Project links</h3>
+    <ul><li><a href="https://github.com/FlamingPhoenixOfficial/Better-Three-js">Source repository</a></li><li><a href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/blob/main/README.md">API documentation and examples</a></li><li><a href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/FlamingPhoenixOfficial/Better-Three-js/blob/main/LICENSE">MIT license</a></li></ul>
   </section>
 </main>
-
+<footer class="footer"><div class="wrap">Better-Three-js · Open source under the MIT License · <a href="https://github.com/FlamingPhoenixOfficial/Better-Three-js">Contribute on GitHub</a></div></footer>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>
