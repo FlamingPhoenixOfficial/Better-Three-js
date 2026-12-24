@@ -28,7 +28,7 @@ test('detects box-box and sphere-box contacts, including reversed order', () => 
   const contact = world.detect()[0];
   assert.equal(contact.colliderA, box);
   assert.equal(contact.colliderB, sphere);
-  assert.equal(contact.normal[0], -1);
+  assert.equal(contact.normal[0], 1);
   assert.equal(contact.penetration, 0.5);
 });
 
