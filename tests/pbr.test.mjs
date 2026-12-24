@@ -28,6 +28,8 @@ test('PBR factory creates a mesh material with cube environment bindings and pac
   assert.equal(descriptor.uniformSize, 64);
   assert.equal(descriptor.textures[0].view, environment);
   assert.equal(descriptor.textures[0].viewDimension, 'cube');
+  assert.deepEqual(descriptor.textures.map((slot) => slot.binding), [1, 3, 4, 5, 6]);
+  assert.deepEqual(descriptor.samplers.map((slot) => slot.binding), [2, 7]);
   assert.equal(descriptor.samplers[0].sampler, environmentSampler);
   const expected = [0.8, 0.2, 0.1, 1, 0.7, 0.25, 1.5, 1.2, 0, 0, 0, 0, 0, 0, 0, 0];
   assert.equal(uniforms.length, expected.length);
