@@ -168,14 +168,23 @@ The shader compiler normalizes common rich-text punctuation (smart quotes, typog
 The render graph declares texture reads/writes and schedules passes from producer/consumer dependencies. It also aliases compatible transient textures when their lifetimes do not overlap. The graph encodes into a command encoder owned by your renderer; it does not submit or present for you.
 
 ```ts
+import { RenderGraph } from 'better-three-js';
+
+const device = game.renderer.device;
+const commandEncoder = device.createCommandEncoder();
 const graph = new RenderGraph();
 const sceneColor = graph.createTexture({
   label: 'scene-color',
   size: [canvas.width, canvas.height, 1],
-  format: game.rendererFormat, // use the active renderer target format
+  format: navigator.gpu.getPreferredCanvasFormat(),
   usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
 });
-const postColor = graph.createTexture({ /* compatible output descriptor */ });
+const postColor = graph.createTexture({
+  label: 'post-color',
+  size: [canvas.width, canvas.height, 1],
+  format: navigator.gpu.getPreferredCanvasFormat(),
+  usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+});
 
 graph.addPass({
   name: 'post-process',
@@ -197,6 +206,7 @@ const compiled = graph.compile(device);
 compiled.encode(commandEncoder);
 device.queue.submit([commandEncoder.finish()]);
 // When the graph is no longer in use:
+await device.queue.onSubmittedWorkDone();
 compiled.destroy();
 ```
 
