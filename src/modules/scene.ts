@@ -113,17 +113,21 @@ export class SceneSerializer {
   }
   registerComponent<T extends JsonValue>(type: string, schema: ComponentSchema<T>): () => void {
     if (!type.trim()) throw new TypeError('Component type must not be empty.');
-    if (!Number.isSafeInteger(schema.version) || schema.version < 1) throw new RangeError('Component version must be a positive integer.');
+    if (!schema || !Number.isSafeInteger(schema.version) || schema.version < 1) throw new RangeError('Component version must be a positive integer.');
+    if (schema.validate !== undefined && typeof schema.validate !== 'function') throw new TypeError('Component validate must be a function.');
+    if (schema.migrate !== undefined && typeof schema.migrate !== 'function') throw new TypeError('Component migrate must be a function.');
     if (this.schemas.has(type)) throw new Error('Component schema already registered: ' + type);
-    this.schemas.set(type, schema as ComponentSchema);
-    return () => { this.schemas.delete(type); };
+    const registered = schema as ComponentSchema;
+    this.schemas.set(type, registered);
+    return () => { if (this.schemas.get(type) === registered) this.schemas.delete(type); };
   }
   /** Register a one-step scene-format upgrade from the supplied version. */
   registerMigration(fromVersion: number, migration: SceneMigration): () => void {
     if (!Number.isSafeInteger(fromVersion) || fromVersion < 1 || fromVersion >= CURRENT_VERSION) throw new RangeError('Migration source version must be older than the current scene version.');
     if (this.migrations.has(fromVersion)) throw new Error('Scene migration already registered for version ' + fromVersion);
+    if (typeof migration !== 'function') throw new TypeError('Scene migration must be a function.');
     this.migrations.set(fromVersion, migration);
-    return () => { this.migrations.delete(fromVersion); };
+    return () => { if (this.migrations.get(fromVersion) === migration) this.migrations.delete(fromVersion); };
   }
   stringify(scene: SceneDocument): string {
     validateDocumentShape(scene, this.limits);
@@ -144,9 +148,10 @@ export class SceneSerializer {
     while (scene.version < CURRENT_VERSION) {
       const migrate = this.migrations.get(scene.version);
       if (!migrate) throw new Error('No scene migration registered from version ' + scene.version);
+      const previousVersion = scene.version;
       scene = migrate(scene);
       if (!isPlainObject(scene) || scene.format !== FORMAT || !Number.isInteger(scene.version)) throw new TypeError('Scene migration returned an invalid document.');
-      if (scene.version <= 0 || scene.version > CURRENT_VERSION) throw new RangeError('Scene migration returned an unsupported version.');
+      if (scene.version <= previousVersion || scene.version > CURRENT_VERSION) throw new RangeError('Scene migration must advance to a supported newer version.');
     }
     validateDocumentShape(scene, this.limits);
     return this.normalize(scene, true);
