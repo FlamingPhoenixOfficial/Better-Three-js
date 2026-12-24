@@ -3,7 +3,7 @@
 Measured on one laptop: Intel Iris(R) Xe Graphics (Gen-12LP, built-in GPU), Windows, Chrome headless
 on the real GPU (not SwiftShader), 1264 x 709 viewport, 17-18 Dec 2026.
 Run `npm run bench` (needs Chrome; set `CHROME_PATH` if Chrome is not found),
-`npm run bench:vfx`, `npm run bench:size` and `npm run bench:lines` to repeat these numbers.
+`npm run bench:vfx`, `npm run bench:shaders`, `npm run bench:size` and `npm run bench:lines` to repeat these numbers.
 
 | Target | Result | Status |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ light; the three.js version has none.
 
 ## VFX particles
 
-`npm run bench:vfx` builds `bench/vfx.html` and runs 13 VFX scenarios in headless Chrome on the
+`npm run bench:vfx` builds `bench/vfx.html` and runs 14 VFX scenarios in headless Chrome on the
 real GPU with uncapped frame rate. Open the page in a normal browser to watch a scenario with a
 live panel: FPS, frame time, 1% low, GPU pass time, live particles, draw calls, objects,
 resolution and adapter. The tests are:
@@ -74,6 +74,7 @@ every 0.22 s at a random spot and color.
 - **Smoke (alpha blend)**: 40,000 large alpha-blended puffs (heavy overdraw).
 - **Smoke (depth-sorted)**: the same 40,000 puffs with `sort: true` (GPU bucket sort, far to near).
 - **Battle scene (mixed)**: 287 shadowed cubes + 3 emitters (90,000 particles) + orbiting camera.
+- **Vortex (spin + turbulence)**: 250,000 additive particles with randomized rotation, continuous spin and procedural force-field turbulence.
 - **Scale runs** (`10k` ... `2m`): one saturated additive emitter with N sparks in a sphere
 (radius 10), orbiting top-down camera. Two draw calls in total (ground + emitter).
 
@@ -138,3 +139,16 @@ is opt-in and is meant for alpha-blended emitters where overlap order matters.
 The sort order was checked by reading the GPU buffers back: 38,069 live particles, all indices
 unique, depths from 30.70 (first) down to 17.48 (last), and the largest backward depth step was
 0.0064, under one bucket width (0.0065).
+
+## WGSL shader compilation and dispatch benchmark
+
+`npm run bench:shaders` builds `bench/shaders.html` and runs a headless Chrome WebGPU benchmark.
+It compiles independent WGSL variants with structured compiler diagnostics, creates compute pipelines
+asynchronously, warms the pipelines, then measures GPU-queue completion for dispatches that process
+65,536 elements each. The JSON output reports total/median/p95 shader-module compilation time,
+pipeline creation time and median/p95 completed-dispatch time, along with the adapter name.
+
+The benchmark is intended for repeatable local comparisons on the same browser, driver and adapter.
+It does not publish a universal performance number: shader compilation is highly driver-dependent,
+and queue-completion timing includes submission and synchronization overhead. Set `CHROME_PATH`,
+`VARIANTS` or `DISPATCHES` to customize the run. WebGPU and a hardware adapter are required.
