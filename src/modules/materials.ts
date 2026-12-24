@@ -169,7 +169,7 @@ export class MaterialSystem {
 export class ShaderMaterial {
   readonly pipeline: GPURenderPipeline;
   readonly uniformBuffer: GPUBuffer;
-  private _bindGroup: GPUBindGroup;
+  private _bindGroup!: GPUBindGroup;
   get bindGroup(): GPUBindGroup { return this._bindGroup; }
   readonly label: string;
   readonly uniformSize: number;
