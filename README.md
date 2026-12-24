@@ -471,6 +471,12 @@ npm run build:site     # site/dist
 npm run release -- 0.1.0   # build, commit dist/, create tag v0.1.0 (then: git push --follow-tags)
 ```
 
+## GPU profiling and fair comparisons
+
+The renderer exposes CPU encoding/submission time (`cpuMs`), timestamp-query GPU timings for culling, shadow and main passes (`gpuCullMs`, `gpuShadowMs`, `gpuMainMs`), total measured GPU time (`gpuMs`), active batch count and candidate instances submitted to culling. GPU timings are asynchronous and are available only when the adapter/device supports timestamp queries. The on-screen stats overlay reports the same breakdown.
+
+`npm run bench` runs the same 50,000-cube scene in Better Three.js (WebGPU) and Three.js (WebGL), with shadows disabled, identical transforms and camera pose, a warm-up period, uncapped frame rate and alternating engine order. It reports median FPS/frame time across at least three runs, CPU render submission time, adapter/API, draw calls, batches, instances and triangles where available. Better Three.js GPU pass timings are reported separately; Three.js GPU timing is marked unavailable unless a timer-query implementation is added, so those GPU numbers must not be compared directly. Results are workload-, browser-, driver- and hardware-specific, not a universal engine ranking.
+
 ## License
 
 MIT. See [LICENSE](./LICENSE).
