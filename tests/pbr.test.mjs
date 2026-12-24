@@ -27,7 +27,9 @@ test('PBR factory creates a mesh material with cube environment bindings and pac
   assert.equal(descriptor.textures[0].view, environment);
   assert.equal(descriptor.textures[0].viewDimension, 'cube');
   assert.equal(descriptor.samplers[0].sampler, environmentSampler);
-  assert.deepEqual(Array.from(uniforms), [0.8, 0.2, 0.1, 1, 0.7, 0.25, 1.5, 1.2]);
+  const expected = [0.8, 0.2, 0.1, 1, 0.7, 0.25, 1.5, 1.2];
+  assert.equal(uniforms.length, expected.length);
+  expected.forEach((value, index) => assert.ok(Math.abs(uniforms[index] - value) < 1e-6));
 });
 
 test('PBR factory applies documented dielectric defaults', async () => {
